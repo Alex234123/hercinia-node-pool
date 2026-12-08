@@ -126,7 +126,55 @@ SOURCES = [
 
     "https://fastly.jsdelivr.net/gh/vxiaov/free_proxies@main/clash/clash.provider.yaml",
 
-    "https://testingcf.jsdelivr.net/gh/vxiaov/free_proxies@main/clash/clash.provider.yaml"
+    "https://testingcf.jsdelivr.net/gh/vxiaov/free_proxies@main/clash/clash.provider.yaml",
+
+
+
+    # 10. dongchengjie/airport (added 2026-12-08)
+
+    "https://raw.githubusercontent.com/dongchengjie/airport/main/subs/merged/tested_within.yaml",
+
+    "https://fastly.jsdelivr.net/gh/dongchengjie/airport@main/subs/merged/tested_within.yaml",
+
+
+
+    # 11. lucas8864/freesub (added 2026-12-08)
+
+    "https://raw.githubusercontent.com/lucas8864/freesub/main/output/clash.yaml",
+
+    "https://fastly.jsdelivr.net/gh/lucas8864/freesub@main/output/clash.yaml",
+
+
+
+    # 12. 0xRadikal/Free-v2ray-Configs (added 2026-12-08)
+
+    "https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/verified/configs_base64.txt",
+
+    "https://fastly.jsdelivr.net/gh/0xRadikal/Free-v2ray-Configs@main/verified/configs_base64.txt",
+
+
+
+    # 13. Au1rxx/free-vpn-subscriptions (added 2026-12-08)
+
+    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/clash.yaml",
+
+    "https://fastly.jsdelivr.net/gh/Au1rxx/free-vpn-subscriptions@main/output/clash.yaml",
+
+
+
+    # 14. mfuu/FreeProxies (added 2026-12-08)
+
+    "https://raw.githubusercontent.com/mfuu/FreeProxies/master/sub",
+
+    "https://fastly.jsdelivr.net/gh/mfuu/FreeProxies@master/sub",
+
+
+
+    # 15. free-nodes/v2rayfree (added 2026-12-08)
+
+    "https://raw.githubusercontent.com/free-nodes/v2rayfree/main/sub",
+
+    "https://fastly.jsdelivr.net/gh/free-nodes/v2rayfree@main/sub"
 
 ]
 
