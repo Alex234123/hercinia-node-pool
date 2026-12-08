@@ -728,6 +728,41 @@ def deduplicate_nodes(proxies: list) -> list:
 
 
 
+# ---------------------------------------------------------------------------
+# Node quality filters — 5-stage pipeline, cheapest first. Each stage only
+# tests the survivors of the previous stage; every stage logs how many
+# nodes are left.
+#
+#   Stage 1: TCP handshake (existing) — connect within 2s.
+#   Stage 2: delay round 1 — /delay generate_204, 0 < delay < 1000ms.
+#   Stage 3: delay round 2 — same test again; both rounds must pass,
+#            node delay is the slower (max) of the two.
+#   Stage 4: dedupe by (server, port) — keep the fastest config per server.
+#   Stage 5: unlock test — /delay youtube.com + netflix.com; both must
+#            answer (any positive delay counts, no upper bound).
+#   Stage 6: speed test — download 1MB through the node, >= 5 Mbps.
+#
+# NOTE on the speed test: mihomo's /delay endpoint issues an HTTP HEAD
+# request and never reads the response body (mihomo v1.19.32,
+# adapter/adapter.go), so it can only measure time-to-first-header, never
+# download throughput. DO NOT implement the speed test as /delay + 1MB URL.
+# Instead the bench config gets a select group "SpeedTest" + MATCH rule;
+# each candidate is selected via PUT /proxies/SpeedTest and the 1MB file is
+# downloaded for real through mihomo's HTTP proxy port and timed.
+#
+# Safety floor: if fewer than MIN_FINAL_NODES survive all stages, the
+# pipeline relaxes the filters step by step (see pick_relaxed_level /
+# resolve_final_nodes) and never outputs an empty subscription.
+# ---------------------------------------------------------------------------
+DELAY_MAX_MS = 1000
+SPEED_TEST_URL = "https://speed.cloudflare.com/__down?bytes=1000000"
+SPEED_TEST_BYTES = 1_000_000
+SPEED_MIN_MBPS = 5.0
+SPEED_TEST_MAX_NODES = 800
+SPEED_NODE_TIMEOUT = 5.0
+MIN_FINAL_NODES = 50
+UNLOCK_TEST_URLS = ["https://www.youtube.com/", "https://www.netflix.com/"]
+
 
 
 async def benchmark_node_tcp(node: dict, sem: asyncio.Semaphore, timeout: float = 2.0):
@@ -763,20 +798,170 @@ async def benchmark_node_tcp(node: dict, sem: asyncio.Semaphore, timeout: float 
         return None
 
 
+async def mihomo_delay(client, node_name, url, delay_timeout_ms, max_delay_ms, timeout, controller="http://127.0.0.1:9097"):
+    """Probe one node through mihomo's /delay endpoint.
+
+    Returns the delay in ms, or None when the probe failed, timed out,
+    returned no positive delay, or exceeded max_delay_ms (when set).
+    max_delay_ms=None means any positive delay counts (unlock test).
+    Never raises. `client` is an aiohttp session (injectable for tests).
+    """
+    test_url = (f"{controller}/proxies/{urllib.parse.quote(node_name)}/delay"
+                f"?timeout={delay_timeout_ms}&url={urllib.parse.quote(url, safe='')}")
+    try:
+        async with client.get(test_url, timeout=aiohttp.ClientTimeout(total=timeout)) as resp:
+            if resp.status == 200:
+                data = await resp.json()
+                delay = data.get("delay", 0)
+                if isinstance(delay, (int, float)) and delay > 0 and (max_delay_ms is None or delay < max_delay_ms):
+                    return int(delay)
+    except Exception:
+        pass
+    return None
+
+
 async def benchmark_node_real_mihomo(client: aiohttp.ClientSession, node_name: str, sem: asyncio.Semaphore, timeout: float = 3.0):
+    """Stage 2/3 delay probe: generate_204 must answer with 0 < delay < 1000ms."""
     async with sem:
-        target_gen204 = "https://www.google.com/generate_204"
-        test_url = f"http://127.0.0.1:9097/proxies/{urllib.parse.quote(node_name)}/delay?timeout=2500&url=" + target_gen204
-        try:
-            async with client.get(test_url, timeout=aiohttp.ClientTimeout(total=timeout)) as resp:
-                if resp.status == 200:
-                    data = await resp.json()
-                    delay = data.get("delay", 0)
-                    if 0 < delay < 2500:
-                        return delay
-        except Exception:
-            pass
+        return await mihomo_delay(client, node_name, "https://www.google.com/generate_204",
+                                  delay_timeout_ms=DELAY_MAX_MS, max_delay_ms=DELAY_MAX_MS,
+                                  timeout=timeout)
+
+
+def combine_double_delay(d1, d2, max_delay_ms=DELAY_MAX_MS):
+    """Stage 3: both delay rounds must pass; the node delay is the slower
+    (max) of the two rounds. Returns None when either round failed. Pure."""
+    if d1 is None or d2 is None:
         return None
+    if not (0 < d1 < max_delay_ms and 0 < d2 < max_delay_ms):
+        return None
+    return max(d1, d2)
+
+
+def server_key(node):
+    """Identity of a node for dedupe: (server lower-cased, port as int). Pure."""
+    try:
+        port = int(node.get("port"))
+    except Exception:
+        port = node.get("port")
+    return (str(node.get("server", "")).strip().lower(), port)
+
+
+def dedupe_by_key(items, key_fn):
+    """Keep the first occurrence of each key. `items` must already be
+    sorted by delay ascending, so the first occurrence is the fastest. Pure."""
+    seen = set()
+    out = []
+    for item in items:
+        k = key_fn(item)
+        if k in seen:
+            continue
+        seen.add(k)
+        out.append(item)
+    return out
+
+
+def dedupe_nodes_by_server(items):
+    """Stage 4: keep the fastest config per (server, port).
+    `items` is a list of (node, delay) sorted by delay ascending. Pure."""
+    return dedupe_by_key(items, lambda nd: server_key(nd[0]))
+
+
+def calc_mbps(num_bytes, elapsed_s):
+    """Throughput in Mbps from a completed download. Pure."""
+    if elapsed_s <= 0:
+        return 0.0
+    return num_bytes * 8 / elapsed_s / 1_000_000
+
+
+def select_speed_candidates(items, max_nodes=SPEED_TEST_MAX_NODES):
+    """Stage 6 cap: speed-test at most the fastest `max_nodes` candidates
+    (`items` is delay-sorted); the rest are dropped without testing. Pure."""
+    return list(items[:max_nodes])
+
+
+def pick_relaxed_level(levels, min_nodes=MIN_FINAL_NODES):
+    """Safety ladder (pure): `levels` is an ordered list of (name, nodes)
+    from strictest to loosest. Returns (name, nodes) of the first level
+    with >= min_nodes nodes, or (None, []) when none qualifies."""
+    for name, nodes in levels:
+        if len(nodes) >= min_nodes:
+            return name, nodes
+    return None, []
+
+
+def resolve_final_nodes(levels, tcp_fallback, min_nodes=MIN_FINAL_NODES):
+    """Pick the strictest ladder level with >= min_nodes nodes; if none
+    qualifies, return the Stage-1 TCP-alive fallback. Never returns an
+    empty list while tcp_fallback is non-empty, so the subscription is
+    never empty. Pure. Returns (level_name, nodes)."""
+    name, nodes = pick_relaxed_level(levels, min_nodes)
+    if nodes:
+        return name, nodes
+    return "tcp-fallback", list(tcp_fallback)
+
+
+def build_bench_config(named_nodes):
+    """Mihomo config for benchmarking. Includes the SpeedTest select group
+    (Stage 6) + MATCH rule, so downloads through port 7895 are routed via
+    whichever candidate is currently selected in the group. Pure."""
+    return {
+        "port": 7895,
+        "socks-port": 7896,
+        "mode": "rule",
+        "log-level": "silent",
+        "external-controller": "127.0.0.1:9097",
+        "secret": "",
+        "proxies": named_nodes,
+        "proxy-groups": [
+            {"name": "SpeedTest", "type": "select",
+             "proxies": [n["name"] for n in named_nodes]}
+        ],
+        "rules": ["MATCH,SpeedTest"]
+    }
+
+
+async def benchmark_node_unlock(client, node_name, sem, timeout=8.0):
+    """Stage 5: the node must answer /delay for both YouTube and Netflix.
+    Any positive delay counts (no upper bound); one failure drops the node."""
+    async with sem:
+        for target in UNLOCK_TEST_URLS:
+            delay = await mihomo_delay(client, node_name, target,
+                                       delay_timeout_ms=5000, max_delay_ms=None,
+                                       timeout=timeout)
+            if delay is None:
+                return False
+        return True
+
+
+async def speed_test_node(client, node_name, controller="http://127.0.0.1:9097",
+                          proxy="http://127.0.0.1:7895", timeout=SPEED_NODE_TIMEOUT,
+                          time_fn=time.perf_counter):
+    """Stage 6: select `node_name` in the SpeedTest group, then download the
+    1MB file for real through mihomo's HTTP proxy and time it.
+    Returns Mbps (float) when the full 1MB arrived in time, else None.
+    Never raises. `time_fn` is injectable for tests."""
+    try:
+        async with client.put(f"{controller}/proxies/SpeedTest",
+                              json={"name": node_name},
+                              timeout=aiohttp.ClientTimeout(total=5)) as resp:
+            if resp.status not in (200, 204):
+                return None
+    except Exception:
+        return None
+    t0 = time_fn()
+    try:
+        async with client.get(SPEED_TEST_URL, proxy=proxy,
+                              timeout=aiohttp.ClientTimeout(total=timeout)) as resp:
+            if resp.status != 200:
+                return None
+            body = await resp.read()
+    except Exception:
+        return None
+    elapsed = time_fn() - t0
+    if len(body) < SPEED_TEST_BYTES:
+        return None
+    return calc_mbps(len(body), elapsed)
 
 
 async def benchmark_all_nodes(nodes: list) -> list:
@@ -813,15 +998,8 @@ async def benchmark_all_nodes(nodes: list) -> list:
         node_copy["name"] = f"TestNode_{idx}"
         named_nodes.append(node_copy)
 
-    temp_config = {
-        "port": 7895,
-        "socks-port": 7896,
-        "mode": "rule",
-        "log-level": "silent",
-        "external-controller": "127.0.0.1:9097",
-        "secret": "",
-        "proxies": named_nodes
-    }
+    # Stage 6 needs the SpeedTest select group + MATCH rule (see build_bench_config).
+    temp_config = build_bench_config(named_nodes)
 
     config_path = os.path.join(temp_dir, "config.yaml")
     with open(config_path, "w", encoding="utf-8") as f:
@@ -839,19 +1017,89 @@ async def benchmark_all_nodes(nodes: list) -> list:
         except Exception:
             pass
 
-    real_alive = []
+    final_nodes = None
     try:
         sem_http = asyncio.Semaphore(60)
         async with aiohttp.ClientSession() as client:
-            test_tasks = [
+            # --- Stage 2: delay round 1 (generate_204, < 1000ms) ---
+            delays1 = await asyncio.gather(*[
                 benchmark_node_real_mihomo(client, n["name"], sem_http)
                 for n in named_nodes
-            ]
-            delays = await asyncio.gather(*test_tasks)
+            ])
+            round1 = [(i, d) for i, d in enumerate(delays1) if d is not None]
+            round1.sort(key=lambda x: x[1])
+            print(f"[Benchmark: Stage 2] {len(round1)} nodes passed delay round 1 (< {DELAY_MAX_MS}ms).")
 
-            for original_n, delay in zip(tcp_alive, delays):
-                if delay:
-                    real_alive.append((original_n, delay))
+            # --- Stage 3: delay round 2 (both rounds must pass, delay = max) ---
+            delays2 = await asyncio.gather(*[
+                benchmark_node_real_mihomo(client, named_nodes[i]["name"], sem_http)
+                for i, _ in round1
+            ])
+            round2 = []
+            for (i, d1), d2 in zip(round1, delays2):
+                d = combine_double_delay(d1, d2)
+                if d is not None:
+                    round2.append((i, d))
+            round2.sort(key=lambda x: x[1])
+            print(f"[Benchmark: Stage 3] {len(round2)} nodes passed delay round 2 (both rounds < {DELAY_MAX_MS}ms).")
+
+            # --- Stage 4: dedupe by (server, port), keep the fastest config ---
+            deduped = dedupe_by_key(round2, lambda t: server_key(tcp_alive[t[0]]))
+            print(f"[Benchmark: Stage 4] {len(deduped)} nodes left after same-server dedupe.")
+
+            # --- Stage 5: unlock test (YouTube + Netflix must answer) ---
+            unlock_ok = await asyncio.gather(*[
+                benchmark_node_unlock(client, named_nodes[i]["name"], sem_http)
+                for i, _ in deduped
+            ])
+            unlocked = [(i, d) for (i, d), ok in zip(deduped, unlock_ok) if ok]
+            print(f"[Benchmark: Stage 5] {len(unlocked)} nodes passed unlock test (YouTube + Netflix reachable).")
+
+            # --- Stage 6: speed test (1MB download, >= 5 Mbps), sequential ---
+            speed_candidates = select_speed_candidates(unlocked)
+            if len(unlocked) > SPEED_TEST_MAX_NODES:
+                print(f"[Benchmark: Stage 6] {len(unlocked)} candidates, speed-testing fastest {SPEED_TEST_MAX_NODES} only.")
+            speed_passed = []
+            for pos, (i, d) in enumerate(speed_candidates):
+                mbps = await speed_test_node(client, named_nodes[i]["name"])
+                if mbps is not None and mbps >= SPEED_MIN_MBPS:
+                    speed_passed.append((i, d))
+                if (pos + 1) % 100 == 0 or pos + 1 == len(speed_candidates):
+                    print(f"[Benchmark: Stage 6] Speed-tested {pos + 1}/{len(speed_candidates)}, {len(speed_passed)} passed (>= {SPEED_MIN_MBPS} Mbps).")
+            print(f"[Benchmark: Stage 6] {len(speed_passed)} nodes passed speed test (>= {SPEED_MIN_MBPS} Mbps).")
+
+            # --- Safety ladder: relax step by step if fewer than 50 survive ---
+            def _to_pairs(idx_delays):
+                return [(tcp_alive[i], d) for i, d in idx_delays]
+
+            levels = [
+                ("full-5-stage", _to_pairs(speed_passed)),
+                ("no-speed-test", _to_pairs(unlocked)),
+                ("no-unlock-test", _to_pairs(deduped)),
+                ("single-delay-round", dedupe_nodes_by_server(_to_pairs(round1))),
+            ]
+            level_name, picked = pick_relaxed_level(levels)
+            if picked is None:
+                # Last resort (d): re-run round 1 with the old 2500ms ceiling.
+                # This is the only step that re-tests; it runs only when every
+                # stricter level yielded fewer than 50 nodes.
+                print("[Benchmark: Safety] Fewer than 50 nodes after all relaxations; re-testing with 2500ms ceiling...")
+
+                async def _delay2500(name):
+                    async with sem_http:
+                        return await mihomo_delay(client, name, "https://www.google.com/generate_204",
+                                                  delay_timeout_ms=2500, max_delay_ms=2500, timeout=3.0)
+
+                delays2500 = await asyncio.gather(*[_delay2500(n["name"]) for n in named_nodes])
+                snap2500 = sorted([(o, d) for o, d in zip(tcp_alive, delays2500) if d is not None],
+                                  key=lambda x: x[1])
+                snap2500 = dedupe_nodes_by_server(snap2500)
+                print(f"[Benchmark: Safety] {len(snap2500)} nodes at 2500ms ceiling.")
+                levels.append(("delay-2500ms", snap2500))
+            tcp_fallback = sorted([r for r in results_tcp if r is not None], key=lambda x: x[1])
+            level_name, final_nodes = resolve_final_nodes(levels, tcp_fallback)
+            if level_name != "full-5-stage":
+                print(f"[Benchmark: Safety] Relaxed to '{level_name}' ({len(final_nodes)} nodes) to stay above the {MIN_FINAL_NODES}-node floor.")
     except Exception as e:
         print(f"[Benchmark: Stage 2] Mihomo benchmark encountered notice: {e}")
     finally:
@@ -863,12 +1111,12 @@ async def benchmark_all_nodes(nodes: list) -> list:
             except Exception: pass
         shutil.rmtree(temp_dir, ignore_errors=True)
 
-    if real_alive:
-        real_alive.sort(key=lambda x: x[1])
-        print(f"[Benchmark] Completed! {len(real_alive)} out of {len(nodes)} nodes verified 100% REAL OUTBOUND ALIVE (HTTP 204)!")
-        return real_alive
+    if final_nodes:
+        final_nodes.sort(key=lambda x: x[1])
+        print(f"[Benchmark] Completed! {len(final_nodes)} out of {len(nodes)} nodes passed all quality filters!")
+        return final_nodes
     else:
-        print("[Benchmark: Stage 2] No real outbound ping passed (or test target blocked in CI). Falling back to Stage 1 alive nodes!")
+        print("[Benchmark: Stage 2] No nodes passed quality filters (or test target blocked in CI). Falling back to Stage 1 alive nodes!")
         alive_fallback = [r for r in results_tcp if r is not None]
         alive_fallback.sort(key=lambda x: x[1])
         return alive_fallback
