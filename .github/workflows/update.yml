@@ -3,7 +3,7 @@ name: Automated Global Edge Latency & QoS Telemetry Pipeline
 on:
   schedule:
     # Runs every 2 hours
-    - cron: '0 */2 * * *'
+    - cron: '23 */2 * * *'
   workflow_dispatch:
   push:
     branches:
