@@ -60,14 +60,6 @@ SOURCES = [
 
 
 
-    # 2. 经典高频全协议清洗池 (mianfeifq)
-
-    "https://raw.githubusercontent.com/mianfeifq/share/main/clash.yaml",
-
-    "https://testingcf.jsdelivr.net/gh/mianfeifq/share@main/clash.yaml",
-
-
-
     # 3. ermaozi/get_subscribe
 
     "https://testingcf.jsdelivr.net/gh/ermaozi/get_subscribe@main/subscribe/clash.yml",
@@ -111,14 +103,6 @@ SOURCES = [
     "https://testingcf.jsdelivr.net/gh/peasoft/NoMoreWalls@master/list.yml",
 
     "https://fastly.jsdelivr.net/gh/peasoft/NoMoreWalls@master/list.yml",
-
-
-
-    # 8. Pawdroid/Free-servers
-
-    "https://testingcf.jsdelivr.net/gh/Pawdroid/Free-servers@main/sub",
-
-    "https://fastly.jsdelivr.net/gh/Pawdroid/Free-servers@main/sub",
 
 
 
@@ -174,7 +158,79 @@ SOURCES = [
 
     "https://raw.githubusercontent.com/free-nodes/v2rayfree/main/sub",
 
-    "https://fastly.jsdelivr.net/gh/free-nodes/v2rayfree@main/sub"
+    "https://fastly.jsdelivr.net/gh/free-nodes/v2rayfree@main/sub",
+
+
+
+    # 16. rzhy1/11 (added 2026-12-09)
+
+    "https://raw.githubusercontent.com/rzhy1/11/master/sub/sub_merge_base64.txt",
+
+    "https://fastly.jsdelivr.net/gh/rzhy1/11@master/sub/sub_merge_base64.txt",
+
+
+
+    # 17. sakha1370/OpenRay (added 2026-12-09)
+
+    "https://raw.githubusercontent.com/sakha1370/OpenRay/main/output/all_valid_proxies.txt",
+
+    "https://fastly.jsdelivr.net/gh/sakha1370/OpenRay@main/output/all_valid_proxies.txt",
+
+
+
+    # 18. Barabama/FreeNodes (added 2026-12-09)
+
+    "https://raw.githubusercontent.com/Barabama/FreeNodes/main/nodes/merged.yaml",
+
+    "https://fastly.jsdelivr.net/gh/Barabama/FreeNodes@main/nodes/merged.yaml",
+
+
+
+    # 19. VPN-Subcription-Links/ClashX-V2Ray-TopFreeProxy (added 2026-12-09)
+
+    "https://raw.githubusercontent.com/VPN-Subcription-Links/ClashX-V2Ray-TopFreeProxy/main/combine/clash.config.yaml",
+
+    "https://fastly.jsdelivr.net/gh/VPN-Subcription-Links/ClashX-V2Ray-TopFreeProxy@main/combine/clash.config.yaml",
+
+
+
+    # 20. w1770946466/Auto_proxy (added 2026-12-09)
+
+    "https://raw.githubusercontent.com/w1770946466/Auto_proxy/main/Long_term_subscription1.yaml",
+
+    "https://fastly.jsdelivr.net/gh/w1770946466/Auto_proxy@main/Long_term_subscription1.yaml",
+
+
+
+    # 21. yugezhang27-bit/my-free-nodes (added 2026-12-09)
+
+    "https://raw.githubusercontent.com/yugezhang27-bit/my-free-nodes/main/clash.yaml",
+
+    "https://fastly.jsdelivr.net/gh/yugezhang27-bit/my-free-nodes@main/clash.yaml",
+
+
+
+    # 22. MahanKenway/Freedom-V2Ray (added 2026-12-09)
+
+    "https://raw.githubusercontent.com/MahanKenway/Freedom-V2Ray/main/configs/mix_sub.txt",
+
+    "https://fastly.jsdelivr.net/gh/MahanKenway/Freedom-V2Ray@main/configs/mix_sub.txt",
+
+
+
+    # 23. nyeinkokoaung404/V2ray-Configs (added 2026-12-09)
+
+    "https://raw.githubusercontent.com/nyeinkokoaung404/V2ray-Configs/main/All_Configs_Sub.txt",
+
+    "https://fastly.jsdelivr.net/gh/nyeinkokoaung404/V2ray-Configs@main/All_Configs_Sub.txt",
+
+
+
+    # 24. Billow001/free-nodes-sub (added 2026-12-09)
+
+    "https://raw.githubusercontent.com/Billow001/free-nodes-sub/main/FreeNodes001.yaml",
+
+    "https://fastly.jsdelivr.net/gh/Billow001/free-nodes-sub@main/FreeNodes001.yaml"
 
 ]
 
@@ -740,7 +796,11 @@ def deduplicate_nodes(proxies: list) -> list:
 #   Stage 4: dedupe by (server, port) — keep the fastest config per server.
 #   Stage 5: unlock test — /delay youtube.com + netflix.com; both must
 #            answer (any positive delay counts, no upper bound).
-#   Stage 6: speed test — download 1MB through the node, >= 5 Mbps.
+#   Stage 6: speed test — download 1MB through the node, rank by
+#            measured Mbps and keep the top FINAL_KEEP_TOP_N (666).
+#            No absolute speed bar: a slow node ranks in if it lands
+#            in the top N, and a fast node ranks out if N faster
+#            ones exist.
 #
 # NOTE on the speed test: mihomo's /delay endpoint issues an HTTP HEAD
 # request and never reads the response body (mihomo v1.19.32,
@@ -757,8 +817,7 @@ def deduplicate_nodes(proxies: list) -> list:
 DELAY_MAX_MS = 1000
 SPEED_TEST_URL = "https://speed.cloudflare.com/__down?bytes=1000000"
 SPEED_TEST_BYTES = 1_000_000
-SPEED_MIN_MBPS = 5.0
-SPEED_TEST_MAX_NODES = 800
+FINAL_KEEP_TOP_N = 666
 SPEED_NODE_TIMEOUT = 5.0
 MIN_FINAL_NODES = 50
 UNLOCK_TEST_URLS = ["https://www.youtube.com/", "https://www.netflix.com/"]
@@ -874,10 +933,17 @@ def calc_mbps(num_bytes, elapsed_s):
     return num_bytes * 8 / elapsed_s / 1_000_000
 
 
-def select_speed_candidates(items, max_nodes=SPEED_TEST_MAX_NODES):
-    """Stage 6 cap: speed-test at most the fastest `max_nodes` candidates
-    (`items` is delay-sorted); the rest are dropped without testing. Pure."""
-    return list(items[:max_nodes])
+def rank_speed_results(measured, keep_top_n=FINAL_KEEP_TOP_N):
+    """Stage 6 ranking (pure): `measured` is a list of (idx, delay, mbps)
+    where mbps is None for a failed download. Drop failures, sort by
+    Mbps descending then delay ascending, keep the top `keep_top_n`.
+    Returns the kept entries as [(idx, delay, mbps)] in ranked order.
+    There is deliberately no absolute speed bar: a 3 Mbps node ranks in
+    if it lands in the top N, and a 6 Mbps node ranks out if N faster
+    ones exist."""
+    ok = [t for t in measured if t[2] is not None]
+    ok.sort(key=lambda t: (-t[2], t[1]))
+    return ok[:keep_top_n]
 
 
 def pick_relaxed_level(levels, min_nodes=MIN_FINAL_NODES):
@@ -1055,18 +1121,23 @@ async def benchmark_all_nodes(nodes: list) -> list:
             unlocked = [(i, d) for (i, d), ok in zip(deduped, unlock_ok) if ok]
             print(f"[Benchmark: Stage 5] {len(unlocked)} nodes passed unlock test (YouTube + Netflix reachable).")
 
-            # --- Stage 6: speed test (1MB download, >= 5 Mbps), sequential ---
-            speed_candidates = select_speed_candidates(unlocked)
-            if len(unlocked) > SPEED_TEST_MAX_NODES:
-                print(f"[Benchmark: Stage 6] {len(unlocked)} candidates, speed-testing fastest {SPEED_TEST_MAX_NODES} only.")
-            speed_passed = []
-            for pos, (i, d) in enumerate(speed_candidates):
+            # --- Stage 6: speed test (1MB download, rank by Mbps, keep top N) ---
+            # No pre-cap and no absolute bar: every unlocked candidate is
+            # tested in delay order, then ranked by measured download speed.
+            measured = []
+            for pos, (i, d) in enumerate(unlocked):
                 mbps = await speed_test_node(client, named_nodes[i]["name"])
-                if mbps is not None and mbps >= SPEED_MIN_MBPS:
-                    speed_passed.append((i, d))
-                if (pos + 1) % 100 == 0 or pos + 1 == len(speed_candidates):
-                    print(f"[Benchmark: Stage 6] Speed-tested {pos + 1}/{len(speed_candidates)}, {len(speed_passed)} passed (>= {SPEED_MIN_MBPS} Mbps).")
-            print(f"[Benchmark: Stage 6] {len(speed_passed)} nodes passed speed test (>= {SPEED_MIN_MBPS} Mbps).")
+                measured.append((i, d, mbps))
+                if (pos + 1) % 100 == 0 or pos + 1 == len(unlocked):
+                    n_measured = sum(1 for _, _, m in measured if m is not None)
+                    print(f"[Benchmark: Stage 6] Speed-tested {pos + 1}/{len(unlocked)}, {n_measured} with a measured speed.")
+            ranked = rank_speed_results(measured)
+            speed_passed = [(i, d) for i, d, _ in ranked]
+            if ranked:
+                print(f"[Benchmark: Stage 6] Kept top {len(ranked)} of {len(measured)} by download speed; "
+                      f"cutoff {ranked[-1][2]:.2f} Mbps (slowest kept), fastest {ranked[0][2]:.2f} Mbps.")
+            else:
+                print("[Benchmark: Stage 6] No node produced a measurable download speed.")
 
             # --- Safety ladder: relax step by step if fewer than 50 survive ---
             def _to_pairs(idx_delays):
