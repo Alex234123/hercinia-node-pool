@@ -1,7 +1,7 @@
 {
-  "updated_at": "2026-12-09 08:23:31",
-  "total_alive_nodes": 740,
-  "average_delay_ms": 474,
+  "updated_at": "2026-12-09 09:51:39",
+  "total_alive_nodes": 666,
+  "average_delay_ms": 490,
   "custom_domain": "pool.hercinia.kdns.fr",
   "subscription_url": "https://pool.hercinia.kdns.fr/clash.yaml"
 }
