@@ -47,6 +47,96 @@ import urllib3
 urllib3.disable_warnings()
 
 
+# ---------------------------------------------------------------------------
+# YAML scalar quoting guard.
+#
+# PyYAML and Go YAML (mihomo / Clash Mi core) disagree on bare scalars:
+# PyYAML reads 2351e1 as a string (its float resolver requires a dot),
+# Go YAML reads it as the float 23510. A REALITY short-id of that shape,
+# emitted unquoted, makes the core hex-decode a mangled digit string and
+# reject the whole subscription ("invalid REALITY short ID", live
+# 2026-12-12). Force-quote every string a YAML parser could resolve as a
+# non-string (numbers, exponent floats, booleans, null, timestamps), and
+# always quote reality-opts short-id values.
+# ---------------------------------------------------------------------------
+
+class _QuotedStr(str):
+    """A string PyYAML must emit double-quoted."""
+
+
+def _represent_quoted_str(dumper, data):
+    return dumper.represent_scalar("tag:yaml.org,2002:str", str(data), style='"')
+
+
+yaml.add_representer(_QuotedStr, _represent_quoted_str)
+yaml.add_representer(_QuotedStr, _represent_quoted_str, Dumper=yaml.SafeDumper)
+
+_YAML_NONSTRING_RES = tuple(re.compile(p) for p in (
+    r"^$",                                                        # empty
+    r"^(~|null|Null|NULL)$",                                      # null
+    r"^(true|True|TRUE|false|False|FALSE|yes|Yes|YES|no|No|NO"
+    r"|on|On|ON|off|Off|OFF|y|Y|n|N)$",                           # bool
+    r"^[-+]?[0-9][0-9_]*$",                                       # int
+    r"^0x[0-9a-fA-F_]+$",                                         # hex int
+    r"^0o[0-7_]+$",                                               # octal int
+    r"^0b[01_]+$",                                                # binary int
+    r"^[-+]?[0-9][0-9_]*(:[0-5]?[0-9])+$",                       # sexagesimal
+    r"^[-+]?([0-9][0-9_]*)?\.[0-9_]*([eE][-+]?[0-9]+)?$",        # float with dot
+    r"^[-+]?[0-9][0-9_]*[eE][-+]?[0-9]+$",                       # exponent float, no dot
+    r"^[-+]?\.(inf|Inf|INF)$",
+    r"^\.(nan|NaN|NAN)$",
+    r"^[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}([Tt ]|$)",                 # timestamp
+))
+
+# Clash-schema keys whose values are numeric/bool. If a source stored one
+# as a string, Go YAML's numeric/bool resolution is what makes it load
+# today; quoting it would change its type, so leave those scalars alone.
+_YAML_TYPED_KEYS = frozenset({
+    "port", "alterId", "interval", "tolerance", "mtu", "cwnd",
+    "routing-mark", "max-connections", "min-idle-connections",
+    "max-keep-alive", "keep-alive-interval", "keep-alive-idle",
+    "recv-window", "recv-window-conn", "max-open-streams",
+    "initial-stream-receive-window", "initial-connection-receive-window",
+    "udp", "tfo", "mptcp", "skip-cert-verify", "disable-keep-alive",
+    "lazy",
+})
+
+
+def _needs_yaml_quotes(value):
+    return any(rx.match(value) for rx in _YAML_NONSTRING_RES)
+
+
+def _quote_yaml_scalars(node, key=None):
+    """Return a copy of node with ambiguous string scalars force-quoted.
+
+    Applied to a whole Clash config before yaml.dump so every emission
+    (clash.yaml, sub.yaml, internal mihomo test configs) is safe for
+    Go YAML parsers. Non-string values pass through untouched.
+    """
+    if isinstance(node, dict):
+        return {
+            (_QuotedStr(k) if isinstance(k, str) and _needs_yaml_quotes(k) else k):
+                _quote_yaml_scalars(v, k)
+            for k, v in node.items()
+        }
+    if isinstance(node, (list, tuple)):
+        return [_quote_yaml_scalars(v) for v in node]
+    if key == "short-id":
+        if isinstance(node, str):
+            return _QuotedStr(node)
+        if isinstance(node, bool):
+            return node
+        if isinstance(node, int):
+            return _QuotedStr(str(node))
+        if isinstance(node, float) and node.is_integer():
+            return _QuotedStr(str(int(node)))
+        return node
+    if isinstance(node, str) and key not in _YAML_TYPED_KEYS \
+            and _needs_yaml_quotes(node):
+        return _QuotedStr(node)
+    return node
+
+
 
 SOURCES = [
 
@@ -632,7 +722,7 @@ def fetch_via_mihomo_core(sources: list) -> list:
 
     with open(config_path, "w", encoding="utf-8") as f:
 
-        yaml.dump(config, f, allow_unicode=True, sort_keys=False)
+        yaml.dump(_quote_yaml_scalars(config), f, allow_unicode=True, sort_keys=False)
 
 
 
@@ -1069,7 +1159,7 @@ async def benchmark_all_nodes(nodes: list) -> list:
 
     config_path = os.path.join(temp_dir, "config.yaml")
     with open(config_path, "w", encoding="utf-8") as f:
-        yaml.dump(temp_config, f, allow_unicode=True)
+        yaml.dump(_quote_yaml_scalars(temp_config), f, allow_unicode=True)
 
     proc = subprocess.Popen([mihomo_bin, "-d", temp_dir, "-f", config_path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     
@@ -1376,7 +1466,7 @@ def build_final_subscription(alive_nodes_with_delay: list):
 
 
 
-    clash_yaml_content = clash_header + yaml.dump(clash_config, allow_unicode=True, sort_keys=False)
+    clash_yaml_content = clash_header + yaml.dump(_quote_yaml_scalars(clash_config), allow_unicode=True, sort_keys=False)
 
 
 
