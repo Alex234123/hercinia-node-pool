@@ -1,7 +1,7 @@
 {
-  "updated_at": "2026-12-15 22:46:44",
-  "total_alive_nodes": 666,
-  "average_delay_ms": 405,
+  "updated_at": "2026-12-15 23:04:28",
+  "total_alive_nodes": 649,
+  "average_delay_ms": 508,
   "custom_domain": "pool.hercinia.kdns.fr",
   "subscription_url": "https://pool.hercinia.kdns.fr/ (login for per-user link)"
 }
