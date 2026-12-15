@@ -28,6 +28,17 @@ export async function onRequest(context) {
   try { body = await request.json(); } catch (e) { return json({ success: false, error: 'invalid json' }, 400); }
   const action = body.action || '';
 
+  if (action === 'check') {
+    const email = (body.account || '').trim().toLowerCase();
+    if (!email.includes('@')) return json({ success: true, status: 'invalid' });
+    const auth = await accountAuth(kv, email);
+    if (!auth) return json({ success: true, status: 'new' });
+    if (isExpired(auth.auth_expire_time)) return json({ success: true, status: 'expired', authExpire: auth.auth_expire_time });
+    const user = await getUser(kv, email);
+    if (user && user.disabled) return json({ success: true, status: 'disabled', authExpire: auth.auth_expire_time });
+    return json({ success: true, status: 'active', authExpire: auth.auth_expire_time });
+  }
+
   if (action === 'login') {
     const email = (body.account || '').trim().toLowerCase();
     if (!email.includes('@')) return json({ success: false, error: '请输入邮箱账号' }, 400);

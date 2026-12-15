@@ -1794,8 +1794,7 @@
     try{
       const r=await fetch('/api/user',{headers:{Authorization:'Bearer '+session}});
       const j=await r.json();
-      if(j.success){ applyUser(j.user,j.authExpire);
-        document.getElementById('authGateOverlay').style.display='none'; return true; }
+      if(j.success){ document.getElementById('authGateOverlay').style.display='none'; try{applyUser(j.user,j.authExpire);}catch(e){} return true; }
     }catch(e){}
     return false;
   }
@@ -1807,31 +1806,113 @@
     if(j.success){ applyUser(j.user); showToast('✓ 订阅链接已重置，旧链接已失效'); }
     else alert(j.error||'重置失败');
   };
-  window.checkGateAccountStatus=function(){};
+  async function doLogin(email, code){
+    if(code){
+      const r=await fetch('/api/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'activate_code',account:email,code})});
+      const j=await r.json();
+      if(!j.success) throw new Error(j.error||'授权码激活失败');
+    }
+    const r2=await fetch('/api/user',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'login',account:email})});
+    const j2=await r2.json();
+    if(!j2.success) throw new Error(j2.error||'登录失败');
+    localStorage.setItem('pool_session',j2.session);
+    localStorage.setItem('hercinia_user',email);
+    try{
+      const accounts=JSON.parse(localStorage.getItem('hercinia_account_auth')||'[]');
+      const i=accounts.findIndex(a=>a.account&&a.account.toLowerCase()===email.toLowerCase());
+      const obj={account:email,auth_expire_time:j2.authExpire,last_auth_code:'',used_trial:false};
+      if(i!==-1) accounts[i]=Object.assign({},accounts[i],obj); else accounts.push(obj);
+      localStorage.setItem('hercinia_account_auth',JSON.stringify(accounts));
+    }catch(e){}
+    document.getElementById('authGateOverlay').style.display='none';
+    const ut=document.getElementById('userAccountText'); if(ut) ut.textContent=email;
+    const av=document.getElementById('avatarText'); if(av) av.textContent=email.charAt(0).toUpperCase();
+    try{ applyUser(j2.user,j2.authExpire); }catch(e){}
+    try{ showToast('✓ 登录成功，专属订阅链接已生成'); }catch(e){}
+  }
+  let __checkTimer=null, __lastChecked='';
+  async function backendCheck(email){
+    const tip=document.getElementById('gateAccountStatusTip');
+    const codeGroup=document.getElementById('gateAuthCodeGroup');
+    const btn=document.getElementById('gateSubmitBtn');
+    try{
+      const r=await fetch('/api/user',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'check',account:email})});
+      const j=await r.json();
+      if(document.getElementById('gateEmail').value.trim()!==email) return;
+      if(j.status==='active'){
+        codeGroup.style.display='none';
+        document.getElementById('gateAuthCode').value='';
+        btn.innerHTML='⚡ 授权有效 · 直接登录';
+        btn.style.background='var(--success)';
+        tip.style.display='block';
+        tip.style.background='rgba(158,208,138,0.12)';
+        tip.style.border='1px solid rgba(158,208,138,0.3)';
+        tip.style.color='var(--success)';
+        tip.innerHTML='✓ 已授权账号，有效期至 <strong>'+j.authExpire+'</strong>，点击直接登录，无需授权码。';
+      }else if(j.status==='expired'){
+        codeGroup.style.display='block';
+        btn.innerHTML='🔄 激活新授权码恢复登录';
+        btn.style.background='var(--warning)';
+        tip.style.display='block';
+        tip.style.background='rgba(235,199,111,0.12)';
+        tip.style.border='1px solid rgba(235,199,111,0.3)';
+        tip.style.color='var(--warning)';
+        tip.innerHTML='⚠️ 该账号授权已于 <strong>'+j.authExpire+'</strong> 到期，请输入新授权码激活续期。';
+      }else if(j.status==='disabled'){
+        codeGroup.style.display='none';
+        btn.innerHTML='🚀 验证并进入机场中枢';
+        tip.style.display='block'; tip.style.color='var(--danger,#e06c75)';
+        tip.innerHTML='该账号已被站长停用。';
+      }else{
+        codeGroup.style.display='block';
+        btn.innerHTML='🚀 凭授权码激活并进入';
+        btn.style.background='var(--primary)';
+        tip.style.display='none';
+      }
+    }catch(e){}
+  }
+  window.checkGateAccountStatus=function(isManual){
+    const email=document.getElementById('gateEmail').value.trim();
+    if(!email||!email.includes('@')){
+      document.getElementById('gateAuthCodeGroup').style.display='block';
+      document.getElementById('gateAccountStatusTip').style.display='none';
+      if(isManual) showToast('请先输入有效的邮箱账号！');
+      return;
+    }
+    clearTimeout(__checkTimer);
+    __checkTimer=setTimeout(()=>backendCheck(email), isManual?0:500);
+  };
   window.handleAuthGateSubmit=async function(e){
     e.preventDefault();
     const email=document.getElementById('gateEmail').value.trim();
     const code=document.getElementById('gateAuthCode').value.trim();
     const btn=document.getElementById('gateSubmitBtn'); btn.disabled=true;
-    try{
-      if(code){
-        const r=await fetch('/api/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'activate_code',account:email,code})});
-        const j=await r.json();
-        if(!j.success){ alert(j.error||'授权码激活失败'); return; }
-      }
-      const r2=await fetch('/api/user',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'login',account:email})});
-      const j2=await r2.json();
-      if(!j2.success){ alert(j2.error||'登录失败'); return; }
-      localStorage.setItem('pool_session',j2.session);
-      localStorage.setItem('hercinia_user',email);
-      applyUser(j2.user,j2.authExpire);
-      document.getElementById('authGateOverlay').style.display='none';
-      showToast('✓ 登录成功，专属订阅链接已生成');
-    }catch(err){ alert('网络异常: '+err.message); }
+    try{ await doLogin(email,code); }
+    catch(err){ alert(err.message); }
     finally{ btn.disabled=false; }
   };
   document.addEventListener('DOMContentLoaded',()=>{ loadMe(); });
   setTimeout(loadMe,800);
 })();
 </script>
+<style>
+/* iOS 27 Liquid Glass clean theme override */
+:root{--primary:#007aff;--success:#34c759;--warning:#ff9500;--danger:#ff3b30}
+html[data-theme="dark"],html[data-theme="light"]{--bg:#f2f2f7;--surface:rgba(255,255,255,.72);--surface-2:rgba(255,255,255,.55);--text:#1c1c1e;--text-muted:#8e8e93;--border:rgba(60,60,67,.12);--primary:#007aff;--success:#34c759;--warning:#ff9500}
+body{background:linear-gradient(160deg,#e8f2ff 0%,#f2f2f7 38%,#fdf2f8 72%,#eefaf1 100%)!important;color:#1c1c1e!important;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","PingFang SC","Microsoft YaHei",sans-serif!important;letter-spacing:-.01em}
+.app-bar,header,.top-bar{background:rgba(255,255,255,.65)!important;backdrop-filter:blur(20px) saturate(1.6);-webkit-backdrop-filter:blur(20px) saturate(1.6);border-bottom:1px solid rgba(60,60,67,.1)!important;box-shadow:none!important}
+.card,.hero-card,.sub-card,.stat-card,.server-card,.client-card,.auth-gate-box,.modal-dialog,.panel,.admin-card,section.card{background:rgba(255,255,255,.72)!important;backdrop-filter:blur(22px) saturate(1.6);-webkit-backdrop-filter:blur(22px) saturate(1.6);border:1px solid rgba(255,255,255,.8)!important;border-radius:28px!important;box-shadow:0 12px 40px rgba(0,0,0,.08),inset 0 1px 0 rgba(255,255,255,.9)!important;color:#1c1c1e!important}
+#authGateOverlay{background:linear-gradient(160deg,rgba(232,242,255,.85),rgba(242,242,247,.85),rgba(253,242,248,.85))!important;backdrop-filter:blur(24px) saturate(1.5);-webkit-backdrop-filter:blur(24px) saturate(1.5)}
+h1,h2,h3,.hero-title{color:#1c1c1e!important;font-weight:700;letter-spacing:-.02em}
+p,.form-hint,.text-muted,[class*="muted"]{color:#8e8e93!important}
+.btn-filled,button[type="submit"],.btn-primary{background:#007aff!important;color:#fff!important;border:none!important;border-radius:999px!important;box-shadow:0 8px 24px rgba(0,122,255,.35)!important;font-weight:600}
+.btn-tonal,.btn-outline,.chip,.badge,.pill{background:rgba(0,122,255,.1)!important;color:#007aff!important;border:none!important;border-radius:999px!important}
+input,.form-control,select,textarea{background:rgba(118,118,128,.1)!important;border:1px solid transparent!important;border-radius:16px!important;color:#1c1c1e!important;padding:13px 16px!important}
+input:focus,.form-control:focus{outline:none;border-color:#007aff!important;background:#fff!important;box-shadow:0 0 0 4px rgba(0,122,255,.15)!important}
+a{color:#007aff}
+table{background:transparent!important}th{color:#8e8e93!important;font-weight:600}td{border-color:rgba(60,60,67,.08)!important;color:#1c1c1e!important}
+.qr-box,.qr-box-wrapper{background:#fff!important;border-radius:24px!important;box-shadow:0 8px 28px rgba(0,0,0,.08)}
+#toastMsg,.toast{background:rgba(28,28,30,.85)!important;color:#fff!important;border-radius:999px!important;backdrop-filter:blur(16px)}
+@media (max-width:640px){.card,.hero-card,.sub-card,.auth-gate-box{border-radius:24px!important}}
+</style>
 </body></html>

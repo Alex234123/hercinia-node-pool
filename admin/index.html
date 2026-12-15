@@ -2240,5 +2240,25 @@ async function loadPoolUsers(){
 }
 setTimeout(loadPoolUsers,1500);
 </script>
+<style>
+/* iOS 27 Liquid Glass clean theme override */
+:root{--primary:#007aff;--success:#34c759;--warning:#ff9500;--danger:#ff3b30}
+html[data-theme="dark"],html[data-theme="light"]{--bg:#f2f2f7;--surface:rgba(255,255,255,.72);--surface-2:rgba(255,255,255,.55);--text:#1c1c1e;--text-muted:#8e8e93;--border:rgba(60,60,67,.12);--primary:#007aff;--success:#34c759;--warning:#ff9500}
+body{background:linear-gradient(160deg,#e8f2ff 0%,#f2f2f7 38%,#fdf2f8 72%,#eefaf1 100%)!important;color:#1c1c1e!important;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","PingFang SC","Microsoft YaHei",sans-serif!important;letter-spacing:-.01em}
+.app-bar,header,.top-bar{background:rgba(255,255,255,.65)!important;backdrop-filter:blur(20px) saturate(1.6);-webkit-backdrop-filter:blur(20px) saturate(1.6);border-bottom:1px solid rgba(60,60,67,.1)!important;box-shadow:none!important}
+.card,.hero-card,.sub-card,.stat-card,.server-card,.client-card,.auth-gate-box,.modal-dialog,.panel,.admin-card,section.card{background:rgba(255,255,255,.72)!important;backdrop-filter:blur(22px) saturate(1.6);-webkit-backdrop-filter:blur(22px) saturate(1.6);border:1px solid rgba(255,255,255,.8)!important;border-radius:28px!important;box-shadow:0 12px 40px rgba(0,0,0,.08),inset 0 1px 0 rgba(255,255,255,.9)!important;color:#1c1c1e!important}
+#authGateOverlay{background:linear-gradient(160deg,rgba(232,242,255,.85),rgba(242,242,247,.85),rgba(253,242,248,.85))!important;backdrop-filter:blur(24px) saturate(1.5);-webkit-backdrop-filter:blur(24px) saturate(1.5)}
+h1,h2,h3,.hero-title{color:#1c1c1e!important;font-weight:700;letter-spacing:-.02em}
+p,.form-hint,.text-muted,[class*="muted"]{color:#8e8e93!important}
+.btn-filled,button[type="submit"],.btn-primary{background:#007aff!important;color:#fff!important;border:none!important;border-radius:999px!important;box-shadow:0 8px 24px rgba(0,122,255,.35)!important;font-weight:600}
+.btn-tonal,.btn-outline,.chip,.badge,.pill{background:rgba(0,122,255,.1)!important;color:#007aff!important;border:none!important;border-radius:999px!important}
+input,.form-control,select,textarea{background:rgba(118,118,128,.1)!important;border:1px solid transparent!important;border-radius:16px!important;color:#1c1c1e!important;padding:13px 16px!important}
+input:focus,.form-control:focus{outline:none;border-color:#007aff!important;background:#fff!important;box-shadow:0 0 0 4px rgba(0,122,255,.15)!important}
+a{color:#007aff}
+table{background:transparent!important}th{color:#8e8e93!important;font-weight:600}td{border-color:rgba(60,60,67,.08)!important;color:#1c1c1e!important}
+.qr-box,.qr-box-wrapper{background:#fff!important;border-radius:24px!important;box-shadow:0 8px 28px rgba(0,0,0,.08)}
+#toastMsg,.toast{background:rgba(28,28,30,.85)!important;color:#fff!important;border-radius:999px!important;backdrop-filter:blur(16px)}
+@media (max-width:640px){.card,.hero-card,.sub-card,.auth-gate-box{border-radius:24px!important}}
+</style>
 </body></html>
 
