@@ -1643,12 +1643,17 @@
       } catch (e) {}
 
       try {
-        const yRes = await fetch('clash.yaml?_t=' + Date.now());
+        const session = localStorage.getItem('pool_session');
+        const yRes = await fetch('/api/nodes?_t=' + Date.now(), { headers: session ? { Authorization: 'Bearer ' + session } : {} });
         if (yRes.ok) {
-          const text = await yRes.text();
-          parseNodesFromYaml(text);
+          const data = await yRes.json();
+          parseNodesFromYaml((data.nodes || []).map(n => `- name: ${n.name}`).join('\n'));
+        } else {
+          document.getElementById('serversGrid').innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--text-muted);">登录后可查看节点列表</div>';
         }
-      } catch (e) {}
+      } catch (e) {
+        document.getElementById('serversGrid').innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--text-muted);">节点列表加载失败，请刷新重试</div>';
+      }
     }
 
     function parseNodesFromYaml(yamlText) {
@@ -1788,6 +1793,7 @@
     if(expire){ const e=document.getElementById('heroTierExpiryText'); if(e) e.textContent=expire;
       const b=document.getElementById('authCodeBadgeText'); if(b) b.textContent='已认证 · 授权有效至 '+expire; }
     if(typeof renderQRs==='function') renderQRs();
+    if(typeof loadStatsAndNodes==='function') loadStatsAndNodes();
   }
   async function loadMe(){
     const session=localStorage.getItem('pool_session'); if(!session) return false;
