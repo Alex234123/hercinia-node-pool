@@ -2376,5 +2376,23 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background:var(--ambie
 @media (max-width:640px){.treemap{height:340px}.treemap-card{padding:12px;border-radius:22px}
   .country-stats th,.country-stats td{padding:10px 9px;font-size:12.5px}.lg-bar{width:64px}}
 @media (min-width:1025px){.treemap{height:400px}}
+
+/* ===== Unified container width (mobile fix) ===== */
+html,body{overflow-x:clip;max-width:100%}
+.app-bar,.notice-bar,.app-footer{width:100%;box-sizing:border-box}
+.dashboard-container{box-sizing:border-box}
+.dashboard-container>*{width:100%;max-width:100%;min-width:0;box-sizing:border-box;margin-left:0;margin-right:0}
+.hero-card,.sub-card,.treemap-card,.country-stats,.servers-grid,.section-header{margin-left:0!important;margin-right:0!important;width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+.country-stats{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.country-stats table{min-width:0}
+.servers-grid>*{min-width:0}
+.server-card{min-width:0;overflow:hidden}
+@media (max-width:640px){
+  .dashboard-container{padding-left:14px!important;padding-right:14px!important}
+  .app-bar,.notice-bar{padding-left:14px!important;padding-right:14px!important}
+  .country-stats th,.country-stats td{padding:10px 7px;font-size:12px}
+  .country-stats th:first-child,.country-stats td:first-child{padding-left:12px}
+  .country-stats th:last-child,.country-stats td:last-child{padding-right:12px}
+}
 </style>
 </body></html>
