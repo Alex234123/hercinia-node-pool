@@ -2531,5 +2531,24 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background:var(--ambie
 @media (max-width:640px){.sub-input{width:100%!important;flex:none!important}}
 
 </style>
-<script>(function(){var b=document.getElementById('themeToggleBtn');function sync(){b.textContent=document.documentElement.getAttribute('data-theme')==='dark'?'☀️':'🌙';}sync();b.addEventListener('click',function(){var t=document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark';document.documentElement.setAttribute('data-theme',t);try{localStorage.setItem('hercinia_theme',t);}catch(e){}sync();});})();</script><script id="poolPanelGate">(function(){function sync(){var el=document.getElementById('poolUsersPanel');if(el)el.style.display=sessionStorage.getItem('hercinia_admin_token')?'':'none';}sync();setInterval(sync,800);})();</script></body></html>
+<script>(function(){var b=document.getElementById('themeToggleBtn');function sync(){b.textContent=document.documentElement.getAttribute('data-theme')==='dark'?'☀️':'🌙';}sync();b.addEventListener('click',function(){var t=document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark';document.documentElement.setAttribute('data-theme',t);try{localStorage.setItem('hercinia_theme',t);}catch(e){}sync();});})();</script><script id="poolPanelGate">(function(){function sync(){var el=document.getElementById('poolUsersPanel');if(el)el.style.display=sessionStorage.getItem('hercinia_admin_token')?'':'none';}sync();setInterval(sync,800);})();</script>
+<style id="audit-fix-20261215">
+/* 全站审计修复：统一容器宽度、防横向溢出、表格容器内滚动、标签均分 */
+*,*::before,*::after{box-sizing:border-box}
+html,body{overflow-x:clip!important;max-width:100%}
+img,canvas,svg,video{max-width:100%}
+.data-table-container,#poolUsersPanel{overflow-x:auto!important;-webkit-overflow-scrolling:touch;max-width:100%}
+.data-table{min-width:640px}
+#poolUsersPanel table{min-width:680px}
+.tab-nav{display:grid!important;grid-template-columns:repeat(4,1fr);gap:4px;width:100%}
+.tab-btn{min-width:0!important;white-space:normal!important;line-height:1.25;padding:10px 6px!important;font-size:13px!important;text-align:center}
+@media(max-width:640px){
+ .tab-nav{grid-template-columns:1fr 1fr;border-radius:24px!important}
+ .tab-btn{min-height:48px;font-size:12.5px!important}
+ .data-table{min-width:560px}
+ #poolUsersPanel{width:calc(100% - 28px)!important;margin-left:auto!important;margin-right:auto!important}
+}
+button{max-width:100%;white-space:normal}
+</style>
+</body></html>
 

@@ -132,6 +132,7 @@ export async function onRequest(context) {
   // 5. 签发 2 小时有效期的 HMAC-SHA256 Token
   const payload = {
     sub: 'admin',
+    role: 'admin',
     exp: now + 7200, // 2 小时
     jti: crypto.randomUUID()
   };

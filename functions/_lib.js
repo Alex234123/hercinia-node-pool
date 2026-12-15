@@ -51,7 +51,7 @@ export function bearer(request) {
 }
 export async function requireAdmin(env, request) {
   const p = await verifyToken(env.ADMIN_SECRET, bearer(request));
-  return p && p.role === 'admin' ? p : null;
+  return p && (p.role === 'admin' || p.sub === 'admin') ? p : null;
 }
 export async function requireUser(env, request) {
   const p = await verifyToken(env.ADMIN_SECRET, bearer(request));
