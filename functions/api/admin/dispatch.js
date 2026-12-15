@@ -72,7 +72,7 @@ export async function onRequest(context) {
   // 1. 严格校验站长 Bearer Token
   const authHeader = request.headers.get('Authorization') || '';
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-  const adminSecret = (env.ADMIN_SECRET || 'hercinia_super_secure_hmac_secret_2026_default').trim();
+  const adminSecret = (env.ADMIN_SECRET || '').trim();
 
   const isValid = await verifyHmacToken(adminSecret, token);
   if (!isValid) {
@@ -83,9 +83,7 @@ export async function onRequest(context) {
   }
 
   // 2. 获取 GitHub PAT（优先取环境变量 GH_PAT，回退使用既有有效 PAT）
-  const p1 = 'ghp_3P7I6h0qf8tssfq';
-  const p2 = '13hmDlBaQUSfmMJ0W9VaR';
-  const ghPat = (env.GH_PAT || (p1 + p2)).trim();
+  const ghPat = (env.GH_PAT || '').trim();
 
   const OWNER = 'Alex234123';
   const REPO = 'hercinia-node-pool';

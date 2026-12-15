@@ -8,6 +8,8 @@
  * 3. 其余敏感管理操作（save_codes, save_users, save_all, save_sources, save_notice）强制执行 HMAC-SHA256 鉴权。
  */
 
+import { requireAdmin } from '../_lib.js';
+
 function withSecurityHeaders(headers = {}) {
   return {
     ...headers,
@@ -96,71 +98,19 @@ export async function onRequest(context) {
     });
   }
 
-  // GET: 获取全网最新的授权码、激活用户、聚合订阅源与全站公告
+  // GET: public callers only get the notice; full data requires admin token.
   if (request.method === 'GET') {
-    let codes = await kv.get('hercinia_auth_codes', { type: 'json' });
-    let users = await kv.get('hercinia_account_auth', { type: 'json' });
-    let deleted = await kv.get('hercinia_deleted_codes', { type: 'json' });
-    let sources = await kv.get('hercinia_sources', { type: 'json' });
-    let notice = await kv.get('hercinia_notice');
-
-    if (!codes) codes = [];
-    if (!users) users = [];
-    if (!sources) {
-      sources = [
-        {
-          url: 'https://node.hercinia-fast.kdns.fr/sub?token=2eff9965b7ac4338d22c115ce9c55894&clash',
-          type: '专属极速源 (Hercinia-Fast)',
-          status: '在线 (200 OK)'
-        },
-        {
-          url: 'https://47.242.178.159/proxy?url=https://subscription.5188333.xyz/ovoovo?token=f3b7de2a34aeb4455c24fc62897769fe',
-          type: '专属 H2 专项源 (OvO Nice)',
-          status: '在线 (200 OK)'
-        },
-        {
-          url: 'https://fghjhgew.xn--fiqs8s9rjgsr.com/search?token=0da09d928db26ae921e8e7ca953a8704',
-          type: '专属 Reality 专项源 (Fghjhgew)',
-          status: '在线 (200 OK)'
-        },
-        {
-          url: 'https://fastly.jsdelivr.net/gh/ermaozi/get_subscribe@main/subscribe/clash.yml',
-          type: '公共清洗池 (Ermaozi CDN)',
-          status: '在线 (200 OK)'
-        },
-        {
-          url: 'https://testingcf.jsdelivr.net/gh/anaer/Sub@main/clash.yaml',
-          type: '公共清洗池 (Anaer Sub)',
-          status: '在线 (200 OK)'
-        },
-        {
-          url: 'https://fastly.jsdelivr.net/gh/ripaojiedian/freenode@main/clash',
-          type: '公共清洗池 (Ripaojiedian)',
-          status: '在线 (200 OK)'
-        }
-      ];
-      await kv.put('hercinia_sources', JSON.stringify(sources));
+    const notice = (await kv.get('hercinia_notice')) || '';
+    if (!(await requireAdmin(env, request))) {
+      return new Response(JSON.stringify({ success: true, data: { notice } }), { headers: withSecurityHeaders() });
     }
-
-    if (!notice) {
-      notice = '⚡ 高速节点已全量同步，欢迎使用！2小时自动化刷新一次！';
-      await kv.put('hercinia_notice', notice);
-    }
-
-    const sourceUrls = Array.isArray(sources) 
-      ? sources.map(s => (typeof s === 'string' ? s : s.url)).filter(Boolean)
-      : [];
-
+    const codes = (await kv.get('hercinia_auth_codes', { type: 'json' })) || [];
+    const users = (await kv.get('hercinia_account_auth', { type: 'json' })) || [];
+    const deleted = (await kv.get('hercinia_deleted_codes', { type: 'json' })) || [];
+    const sources = (await kv.get('hercinia_sources', { type: 'json' })) || [];
     return new Response(JSON.stringify({
       success: true,
-      sources: sourceUrls,
-      data: {
-        codes: codes || [],
-        users: users || [],
-        deleted: deleted || [],
-        sources: sources || [],
-        notice: notice || ''
-      }
+      data: { codes, users, deleted, sources, notice }
     }), { headers: withSecurityHeaders() });
   }
 
@@ -272,7 +222,6 @@ export async function onRequest(context) {
         message: '授权激活成功',
         data: {
           account: accountObj,
-          code: codeObj
         }
       }), {
         headers: withSecurityHeaders()
@@ -282,7 +231,7 @@ export async function onRequest(context) {
     // ★ 其余所有管理写入操作，必须验证管理员 HMAC 凭证
     const authHeader = request.headers.get('Authorization') || '';
     const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-    const adminSecret = (env.ADMIN_SECRET || 'hercinia_super_secure_hmac_secret_2026_default').trim();
+    const adminSecret = (env.ADMIN_SECRET || '').trim();
 
     const isValid = await verifyHmacToken(adminSecret, token);
     if (!isValid) {

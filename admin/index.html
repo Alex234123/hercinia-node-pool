@@ -1100,7 +1100,7 @@
 
       try {
 
-        const cloudRes = await fetch('/api/sync?_t=' + Date.now());
+        const cloudRes = await fetch('/api/sync?_t=' + Date.now(), {headers:{Authorization:'Bearer '+(sessionStorage.getItem('hercinia_admin_token')||'')}});
 
         if (cloudRes.ok) {
 
@@ -2205,5 +2205,40 @@
 
 
 
+
+<style>
+#poolUsersPanel{margin:24px auto;max-width:1100px;padding:16px;overflow-x:auto}
+#poolUsersPanel table{width:100%;border-collapse:collapse;font-size:.85rem}
+#poolUsersPanel td,#poolUsersPanel th{padding:8px;border-bottom:1px solid rgba(128,128,128,.25);text-align:left;word-break:break-all}
+@media(max-width:640px){#poolUsersPanel{padding:8px}#poolUsersPanel table{font-size:.75rem}}
+</style>
+<section id="poolUsersPanel">
+<h2>👥 用户订阅与拉取统计</h2>
+<button onclick="loadPoolUsers()">刷新用户列表</button>
+<div id="poolUsersBody">登录站长后台后点刷新。</div>
+</section>
+<script>
+function fmtB(n){if(!n)return '0 B';const u=['B','KB','MB','GB'];let i=0;while(n>=1024&&i<3){n/=1024;i++;}return n.toFixed(i?2:0)+' '+u[i];}
+async function poolUserAction(account,action){
+  if(!confirm(account+' 执行 '+action+'？'))return;
+  const t=sessionStorage.getItem('hercinia_admin_token')||'';
+  const r=await fetch('/api/admin/users',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+t},body:JSON.stringify({account,action})});
+  const j=await r.json(); alert(j.success?'完成':(j.error||'失败')); loadPoolUsers();
+}
+async function loadPoolUsers(){
+  const t=sessionStorage.getItem('hercinia_admin_token')||'';
+  const r=await fetch('/api/admin/users',{headers:{Authorization:'Bearer '+t}});
+  const j=await r.json(); const el=document.getElementById('poolUsersBody');
+  if(!j.success){el.textContent='未登录或无权限：'+(j.error||'');return;}
+  let h='<table><tr><th>账号</th><th>状态</th><th>拉取</th><th>下载量</th><th>最近拉取</th><th>授权到期</th><th>操作</th></tr>';
+  for(const u of j.users){
+    h+='<tr><td>'+u.account+'</td><td>'+(u.disabled?'停用':'正常')+'</td><td>'+(u.stats.pulls||0)+'</td><td>'+fmtB(u.stats.bytes)+'</td><td>'+(u.stats.lastPull?new Date(u.stats.lastPull).toLocaleString():'-')+'</td><td>'+(u.authExpire||'-')+'</td><td>'
+      +'<button onclick="poolUserAction(\''+u.account+'\',\'reset_token\')">重置链接</button> '
+      +(u.disabled?'<button onclick="poolUserAction(\''+u.account+'\',\'enable\')">启用</button>':'<button onclick="poolUserAction(\''+u.account+'\',\'disable\')">停用</button>')+'</td></tr>';
+  }
+  el.innerHTML=h+'</table>';
+}
+setTimeout(loadPoolUsers,1500);
+</script>
 </body></html>
 

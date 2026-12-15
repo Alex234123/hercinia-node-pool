@@ -826,8 +826,8 @@
       <!-- Wave Bar -->
       <div class="wave-progress-container">
         <div class="wave-header">
-          <span class="wave-label">🌊 动态网络流量状态 (Squiggly Wave)</span>
-          <span class="wave-percent" id="trafficPercent">100% 可用</span>
+          <span class="wave-label">📥 订阅拉取统计（真实）</span>
+          <span class="wave-percent" id="trafficPercent">拉取统计</span>
         </div>
         <div class="wave-track">
           <div class="wave-bar" id="waveBar" style="width: 100%;">
@@ -837,7 +837,7 @@
           </div>
         </div>
         <div class="wave-footer">
-          <span id="trafficUsedText">已消耗: 12.8 GB / 1024 GB (套餐配额)</span>
+          <span id="trafficUsedText">订阅拉取统计加载中…</span>
           <span id="authCodeBadgeText">已认证 · 授权码生效中</span>
         </div>
       </div>
@@ -866,7 +866,7 @@
     <!-- Subscription & One-Click Import Card -->
     <section class="sub-card">
       <div class="qr-box-wrapper" onclick="openQrModal()" title="点击放大二维码">
-        <div id="subQrCode" title="https://pool.hercinia.kdns.fr/clash.yaml"><canvas width="128" height="128" style="display: none;"></canvas><img src="data:image/png;base64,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" style="display: block;"></div>
+        <div id="subQrCode"></div>
         <span class="qr-zoom-icon">🔍</span>
       </div>
 
@@ -877,7 +877,7 @@
         </p>
 
         <div class="sub-input-row">
-          <input type="text" id="subUrlInput" class="sub-input" readonly="" value="https://pool.hercinia.kdns.fr/clash.yaml">
+          <input type="text" id="subUrlInput" class="sub-input" readonly="" value="" placeholder="登录后显示专属订阅链接">
           <button class="btn-filled" onclick="copySubscription()">📋 复制链接</button>
         </div>
 
@@ -887,7 +887,7 @@
           <button class="btn-tonal" onclick="importSingbox()">📦 导入 Sing-box</button>
           <button class="btn-tonal" onclick="importQuantumultX()">⭕ 导入 Quantumult X</button>
           <button class="btn-tonal" onclick="importSurfboard()">🏄 导入 Surfboard</button>
-          <a href="https://pool.hercinia.kdns.fr/clash.yaml" class="btn-tonal" download="">💾 下载 YAML</a>
+          <button class="btn-tonal" onclick="resetSubToken()">♻️ 重置订阅链接</button>
         </div>
       </div>
     </section>
@@ -917,7 +917,7 @@
       <div style="font-size: 3rem; margin-bottom: 12px;">🛡️</div>
       <h2 style="font-family: var(--font-serif); font-size: 1.6rem; color: var(--primary); margin-bottom: 8px;" id="gateTitle">用户验证与授权中心</h2>
       <p style="color: var(--text-muted); font-size: 0.88rem; line-height: 1.5; margin-bottom: 24px;" id="gateDesc">
-        请输入您的账号。有效授权用户可直接一键登录；新用户或授权已到期账号请输入授权码激活。
+        已激活用户输入邮箱账号即可登录，无需密码；新用户先填授权码激活。
       </p>
 
       <form onsubmit="handleAuthGateSubmit(event)">
@@ -939,7 +939,6 @@
           <input type="text" id="gateAuthCode" class="form-control" placeholder="输入站长授权码，例如年付/季付/月付/试用码" style="font-family: var(--font-mono); text-align: center; letter-spacing: 1px;" autocomplete="off">
           <div class="form-hint" id="gateCodeHint">新用户激活或授权到期续期使用。</div>
         </div>
-
         <button type="submit" class="btn-filled" id="gateSubmitBtn" style="width: 100%; justify-content: center; margin-top: 10px; padding: 12px;">
           🚀 验证并进入机场中枢
         </button>
@@ -970,10 +969,6 @@
           <label class="form-label">用户邮箱</label>
           <input type="email" id="loginEmail" class="form-control" placeholder="请输入登录邮箱" required="" autocomplete="email">
         </div>
-        <div class="form-group">
-          <label class="form-label">登录密码</label>
-          <input type="password" id="loginPassword" class="form-control" placeholder="请输入密码" required="" autocomplete="current-password">
-        </div>
         <button type="submit" class="btn-filled" style="width: 100%; justify-content: center; margin-top: 10px;">
           进入仪表盘
         </button>
@@ -984,10 +979,6 @@
         <div class="form-group">
           <label class="form-label">注册邮箱</label>
           <input type="email" id="regEmail" class="form-control" placeholder="your_email@example.com" required="" autocomplete="email">
-        </div>
-        <div class="form-group">
-          <label class="form-label">设置密码</label>
-          <input type="password" id="regPassword" class="form-control" placeholder="设置您的登录密码" required="" autocomplete="new-password">
         </div>
         <div class="form-group">
           <label class="form-label">站长授权码 (必填)</label>
@@ -1055,7 +1046,7 @@
         适用于 Shadowrocket、v2rayNG、Hiddify 等扫码配置
       </p>
       <div style="background: #fff; padding: 16px; border-radius: 16px; display: inline-block;">
-        <div id="subQrCodeLarge" title="https://pool.hercinia.kdns.fr/clash.yaml"><canvas width="240" height="240" style="display: none;"></canvas><img src="data:image/png;base64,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" style="display: block;"></div>
+        <div id="subQrCodeLarge"></div>
       </div>
       <p style="color: var(--text-muted); font-size: 0.75rem; margin-top: 14px;">
         Hercinia Cloud Auto-Generated · pool.hercinia.kdns.fr
@@ -1081,7 +1072,8 @@
   </footer>
 
   <script>
-    const SUB_URL = 'https://pool.hercinia.kdns.fr/clash.yaml';
+    let SUB_URL = '';
+    window.__setSubUrl = u => { SUB_URL = u || ''; };
     let allNodes = [];
 
     function formatDateTime(d) {
@@ -1306,7 +1298,7 @@
       document.getElementById('heroTierExpiryText').textContent = `${accountObj.auth_expire_time}`;
 
       // Traffic allocation
-      document.getElementById('trafficUsedText').textContent = `已消耗: 12.8 GB / 1024 GB (套餐配额)`;
+      document.getElementById('trafficUsedText').textContent = `订阅拉取统计加载中…`;
     }
 
     // --- Core Activation Logic Engine ---
@@ -1495,7 +1487,6 @@
     function handleUserLoginSubmit(e) {
       e.preventDefault();
       const email = document.getElementById('loginEmail').value.trim();
-      const pass = document.getElementById('loginPassword').value.trim();
 
       const accounts = JSON.parse(localStorage.getItem('hercinia_account_auth') || '[]');
       const accountObj = accounts.find(a => a.account.toLowerCase() === email.toLowerCase());
@@ -1522,7 +1513,6 @@
     async function handleUserRegisterSubmit(e) {
       e.preventDefault();
       const email = document.getElementById('regEmail').value.trim();
-      const pass = document.getElementById('regPassword').value.trim();
       const code = document.getElementById('regAuthCode').value.trim();
       const submitBtn = e.target.querySelector('button[type="submit"]');
 
@@ -1760,4 +1750,88 @@
 
 
 
+
+<style>
+@media (max-width:640px){
+  .hero-meta-grid{grid-template-columns:1fr 1fr !important}
+  .sub-card{flex-direction:column !important;align-items:stretch !important}
+  .qr-box-wrapper{margin:0 auto}
+  .sub-input-row{flex-direction:column !important}
+  .sub-input-row .btn-filled{width:100%;justify-content:center}
+  .clients-matrix{grid-template-columns:1fr 1fr !important}
+  .servers-grid{grid-template-columns:1fr !important}
+  .auth-gate-box{width:calc(100vw - 32px) !important;max-width:420px;box-sizing:border-box}
+  .section-header{flex-direction:column;align-items:stretch !important;gap:10px}
+  .server-search{width:100% !important;box-sizing:border-box}
+  .wave-footer{flex-direction:column;gap:4px}
+}
+@media (min-width:641px) and (max-width:1024px){
+  .servers-grid{grid-template-columns:repeat(2,1fr) !important}
+  .hero-meta-grid{grid-template-columns:repeat(2,1fr) !important}
+}
+@media (min-width:1025px){
+  .servers-grid{grid-template-columns:repeat(3,1fr) !important}
+}
+.sub-input{min-width:0}
+</style>
+<script>
+(function(){
+  function fmtBytes(n){ if(!n) return '0 B'; const u=['B','KB','MB','GB']; let i=0; while(n>=1024&&i<3){n/=1024;i++;} return n.toFixed(i?2:0)+' '+u[i]; }
+  function applyUser(u, expire){
+    if(!u) return;
+    window.__setSubUrl(u.subUrl||'');
+    const inp=document.getElementById('subUrlInput'); if(inp) inp.value=u.subUrl||'';
+    const st=u.stats||{};
+    const t=document.getElementById('trafficUsedText');
+    if(t) t.textContent='拉取次数: '+(st.pulls||0)+' 次 · 累计下载: '+fmtBytes(st.bytes||0)+(st.lastPull?(' · 最近拉取: '+new Date(st.lastPull).toLocaleString()):' · 尚未拉取');
+    const p=document.getElementById('trafficPercent'); if(p) p.textContent='拉取 '+(st.pulls||0)+' 次';
+    if(expire){ const e=document.getElementById('heroTierExpiryText'); if(e) e.textContent=expire;
+      const b=document.getElementById('authCodeBadgeText'); if(b) b.textContent='已认证 · 授权有效至 '+expire; }
+    if(typeof renderQRs==='function') renderQRs();
+  }
+  async function loadMe(){
+    const session=localStorage.getItem('pool_session'); if(!session) return false;
+    try{
+      const r=await fetch('/api/user',{headers:{Authorization:'Bearer '+session}});
+      const j=await r.json();
+      if(j.success){ applyUser(j.user,j.authExpire);
+        document.getElementById('authGateOverlay').style.display='none'; return true; }
+    }catch(e){}
+    return false;
+  }
+  window.resetSubToken=async function(){
+    if(!confirm('重置后旧订阅链接立即失效，确定？')) return;
+    const session=localStorage.getItem('pool_session');
+    const r=await fetch('/api/user',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session},body:JSON.stringify({action:'reset_token'})});
+    const j=await r.json();
+    if(j.success){ applyUser(j.user); showToast('✓ 订阅链接已重置，旧链接已失效'); }
+    else alert(j.error||'重置失败');
+  };
+  window.checkGateAccountStatus=function(){};
+  window.handleAuthGateSubmit=async function(e){
+    e.preventDefault();
+    const email=document.getElementById('gateEmail').value.trim();
+    const code=document.getElementById('gateAuthCode').value.trim();
+    const btn=document.getElementById('gateSubmitBtn'); btn.disabled=true;
+    try{
+      if(code){
+        const r=await fetch('/api/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'activate_code',account:email,code})});
+        const j=await r.json();
+        if(!j.success){ alert(j.error||'授权码激活失败'); return; }
+      }
+      const r2=await fetch('/api/user',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'login',account:email})});
+      const j2=await r2.json();
+      if(!j2.success){ alert(j2.error||'登录失败'); return; }
+      localStorage.setItem('pool_session',j2.session);
+      localStorage.setItem('hercinia_user',email);
+      applyUser(j2.user,j2.authExpire);
+      document.getElementById('authGateOverlay').style.display='none';
+      showToast('✓ 登录成功，专属订阅链接已生成');
+    }catch(err){ alert('网络异常: '+err.message); }
+    finally{ btn.disabled=false; }
+  };
+  document.addEventListener('DOMContentLoaded',()=>{ loadMe(); });
+  setTimeout(loadMe,800);
+})();
+</script>
 </body></html>

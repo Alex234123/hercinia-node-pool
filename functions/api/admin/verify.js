@@ -95,8 +95,8 @@ export async function onRequest(context) {
   }
 
   // 获取服务端有效密钥（支持 ADMIN_KEY 环境变量，以及初始平滑过渡默认密码）
-  const validAdminKey = (env.ADMIN_KEY || 'jia123feng').trim();
-  const adminSecret = (env.ADMIN_SECRET || 'hercinia_super_secure_hmac_secret_2026_default').trim();
+  const validAdminKey = (env.ADMIN_KEY || '').trim();
+  const adminSecret = (env.ADMIN_SECRET || '').trim();
 
   // 3. 常量时间安全比对
   const isMatch = timingSafeEqual(bodyKey, validAdminKey);
