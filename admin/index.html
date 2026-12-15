@@ -624,7 +624,7 @@
 
     </a>
 
-    <div style="display: flex; gap: 12px; align-items: center;">
+    <div class="app-actions">
 
       <button class="icon-btn" id="themeToggleBtn" title="切换深色/浅色模式">🌙</button>
       <a href="../" class="btn-tonal" style="text-decoration: none;">🏠 前台</a>
@@ -743,13 +743,15 @@
 
     <div class="tab-nav">
 
-      <button class="tab-btn active" id="tabBtn1" onclick="switchTab('codes')">🔑 授权码管理与档位分发</button>
+      <button class="tab-btn active" id="tabBtn1" onclick="switchTab('codes')">🔑 授权码</button>
 
-      <button class="tab-btn" id="tabBtn2" onclick="switchTab('sources')">🌐 订阅聚合与源管理</button>
+      <button class="tab-btn" id="tabBtn2" onclick="switchTab('sources')">🌐 订阅源</button>
 
-      <button class="tab-btn" id="tabBtn3" onclick="switchTab('users')">👥 注册用户与在线监控</button>
+      <button class="tab-btn" id="tabBtn3" onclick="switchTab('users')">👥 注册用户</button>
 
-      <button class="tab-btn" id="tabBtn4" onclick="switchTab('notice')">📢 全站公告发布</button>
+      <button class="tab-btn" id="tabBtn4" onclick="switchTab('notice')">📢 公告</button>
+
+      <button class="tab-btn" id="tabBtn5" onclick="switchTab('stats')">📊 拉取统计</button>
 
     </div>
 
@@ -867,7 +869,7 @@
 
       <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 16px;">
 
-        在此输入的 Clash 订阅链接或节点文件将由底层探活引擎统一并发测速探活，聚合汇入用户的统一订阅地址（https://pool.hercinia.kdns.fr/clash.yaml）。支持即时在线连通性验证。
+        在此输入的 Clash 订阅链接或节点文件将由底层探活引擎统一并发测速探活，聚合汇入每位用户的专属订阅链接。支持即时在线连通性验证。
 
       </p>
 
@@ -977,10 +979,12 @@
 
 
 
-<section id="poolUsersPanel" class="card">
+<section id="sectionStats" class="card" style="display: none;">
+<div id="poolUsersPanel">
 <h2>👥 用户订阅与拉取统计</h2>
 <button onclick="loadPoolUsers()">刷新用户列表</button>
-<div id="poolUsersBody">登录站长后台后点刷新。</div>
+<div id="poolUsersBody">点刷新加载用户拉取统计。</div>
+</div>
 </section>
   </main>
 
@@ -1438,7 +1442,6 @@
         document.getElementById('adminMainPanel').style.display = 'block';
         document.getElementById('adminLogoutBtn').style.display = 'inline-flex';
         refreshData();
-        if (window.loadPoolUsers) setTimeout(loadPoolUsers, 300);
       } else {
         document.getElementById('adminAuthGate').style.display = 'block';
         document.getElementById('adminMainPanel').style.display = 'none';
@@ -1493,7 +1496,7 @@
 
     function switchTab(tab) {
 
-      const tabs = ['codes', 'sources', 'users', 'notice'];
+      const tabs = ['codes', 'sources', 'users', 'notice', 'stats'];
 
       tabs.forEach((t, i) => {
 
@@ -1516,6 +1519,7 @@
         }
 
       });
+      if (tab === 'stats' && window.loadPoolUsers) loadPoolUsers();
 
     }
 
@@ -1581,7 +1585,7 @@
 
       document.getElementById('admStatUserCount').textContent = accounts.length;
 
-      document.getElementById('admStatSourceCount').textContent = sources.length + 15;
+      document.getElementById('admStatSourceCount').textContent = sources.length;
 
 
 
@@ -2229,7 +2233,7 @@ async function poolUserAction(account,action){
   const j=await r.json(); alert(j.success?'完成':(j.error||'失败')); loadPoolUsers();
 }
 async function loadPoolUsers(){
-  const t=sessionStorage.getItem('hercinia_admin_token')||'';
+  const t=sessionStorage.getItem('hercinia_admin_token')||''; if(!t)return;
   const r=await fetch('/api/admin/users',{headers:{Authorization:'Bearer '+t}});
   const j=await r.json(); const el=document.getElementById('poolUsersBody');
   if(r.status===401||!j.success){sessionStorage.removeItem('hercinia_admin_token');el.innerHTML='登录已过期，请重新登录站长后台。<br><button onclick="location.reload()" style="margin-top:10px">重新登录</button>';if(window.checkAdminSession)checkAdminSession();return;}
@@ -2241,7 +2245,7 @@ async function loadPoolUsers(){
   }
   el.innerHTML=h+'</table>';
 }
-setTimeout(loadPoolUsers,1500);
+
 </script>
 <style>
 /* ===== Hercinia iOS 27 Liquid Glass design system (2026-12-15 polish) ===== */
@@ -2533,7 +2537,7 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background:var(--ambie
 @media (max-width:640px){.sub-input{width:100%!important;flex:none!important}}
 
 </style>
-<script>(function(){var b=document.getElementById('themeToggleBtn');function sync(){b.textContent=document.documentElement.getAttribute('data-theme')==='dark'?'☀️':'🌙';}sync();b.addEventListener('click',function(){var t=document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark';document.documentElement.setAttribute('data-theme',t);try{localStorage.setItem('hercinia_theme',t);}catch(e){}sync();});})();</script><script id="poolPanelGate">(function(){function sync(){var el=document.getElementById('poolUsersPanel');if(el)el.style.display=sessionStorage.getItem('hercinia_admin_token')?'':'none';}sync();setInterval(sync,800);})();</script>
+<script>(function(){var b=document.getElementById('themeToggleBtn');function sync(){b.textContent=document.documentElement.getAttribute('data-theme')==='dark'?'☀️':'🌙';}sync();b.addEventListener('click',function(){var t=document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark';document.documentElement.setAttribute('data-theme',t);try{localStorage.setItem('hercinia_theme',t);}catch(e){}sync();});})();</script>
 <style id="audit-fix-20261215">
 /* 全站审计修复：统一容器宽度、防横向溢出、表格容器内滚动、标签均分 */
 *,*::before,*::after{box-sizing:border-box}
@@ -2607,5 +2611,24 @@ button{max-width:100%;white-space:normal}
     .observe(document.body,{childList:true,subtree:true});
 })();
 </script>
-<style id="overlap-guard-20261216">.card,.hero-card,.sub-card,.treemap-card,.country-stats,#poolUsersPanel,.tab-nav,.stat-box{position:relative;isolation:isolate}main>*{position:relative}.app-bar{position:sticky;top:0;z-index:80}</style></body></html>
+<style id="overlap-guard-20261216">.card,.hero-card,.sub-card,.treemap-card,.country-stats,#poolUsersPanel,.tab-nav,.stat-box{position:relative;isolation:isolate}main>*{position:relative}.app-bar{position:sticky;top:0;z-index:80}</style><style id="quality-fix-20261216">
+.app-actions{display:flex;gap:10px;align-items:center;flex:none}
+.brand-title{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.data-table-container{max-height:none!important}
+#poolUsersPanel{width:100%!important;max-width:none!important;margin:0!important;padding:0!important;background:transparent!important;border:none!important;box-shadow:none!important;overflow:visible!important}
+.tab-nav{display:grid!important;grid-template-columns:repeat(5,1fr)}
+@media(max-width:640px){
+ .tab-nav{grid-template-columns:repeat(6,1fr)!important;border-radius:24px!important}
+ .tab-btn{grid-column:span 2}
+ .tab-btn:nth-child(4),.tab-btn:nth-child(5){grid-column:span 3}
+}
+@media(max-width:640px){
+ .app-bar{padding-left:12px!important;padding-right:12px!important;gap:8px}
+ .brand-badge{display:none!important}
+ .brand-title{font-size:13.5px!important}.app-actions .btn-tonal{padding:6px 8px!important;font-size:12.5px!important}.app-actions .icon-btn{width:32px!important;height:32px!important}
+ .app-actions{gap:6px}
+ .app-actions .btn-tonal{padding:7px 10px!important;font-size:13px!important;white-space:nowrap}
+ .app-actions .icon-btn{width:36px!important;height:36px!important;flex:none}
+}
+#sectionStats{padding-top:26px}#poolUsersPanel{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;border-radius:0!important}#poolUsersPanel h2{line-height:1.35;margin-top:2px}</style></body></html>
 

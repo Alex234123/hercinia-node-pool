@@ -1654,7 +1654,7 @@
         const yRes = await fetch('/api/nodes?_t=' + Date.now(), { headers: session ? { Authorization: 'Bearer ' + session } : {} });
         if (yRes.ok) {
           const data = await yRes.json();
-          parseNodesFromYaml((data.nodes || []).map(n => `- name: ${n.name}`).join('\n'));
+          parseNodesFromYaml((data.nodes || []).map(n => `- name: ${n.name}${/\[.*\|\d+ms\]/.test(n.name)?'':' ['+(n.type||'VLESS')+'|'+(n.delay||320)+'ms]'}`).join('\n'));
         } else {
           document.getElementById('countryTreemap').innerHTML = '<div class="treemap-loading">登录后可查看节点统计</div>';
         }
@@ -1799,13 +1799,13 @@
       const W = box.clientWidth || 600, H = box.clientHeight || 420;
       const rects = squarify(countryGroups.map(g => ({ ...g, value: g.count })), 0, 0, W, H);
       box.innerHTML = rects.map(r => {
-        const big = r.w >= 130 && r.h >= 84, mid = r.w >= 84 && r.h >= 66, small = r.w >= 44 && r.h >= 34;
+        const big = r.w >= 130 && r.h >= 84, mid = r.w >= 84 && r.h >= 66, small = r.w >= 60 && r.h >= 34;
         const nameSize = big ? 21 : mid ? 16 : (r.name.length >= 3 && r.w < 72 ? 10.5 : 12);
         const label = small
           ? `<div class="tm-name" style="font-size:${nameSize}px">${r.flag} ${r.name}</div>` +
             (mid ? `<div class="tm-meta" style="font-size:${big ? 14 : 12}px">${r.count} 个节点${big ? ' · ' + Math.round(r.count / allNodes.length * 100) + '%' : ''}</div>
                    <div class="tm-meta" style="font-size:${big ? 14 : 12}px">平均 ${r.avg} ms</div>` : '')
-          : (r.w >= 30 && r.h >= 24 ? `<div class="tm-name" style="font-size:10.5px">${r.flag}${r.name}</div>` : `<div class="tm-name" style="font-size:11px">${r.flag}</div>`);
+          : `<div class="tm-name" style="font-size:12px">${r.flag}</div>`;
         return `<button type="button" class="tm-block${selectedCountry === r.code ? ' selected' : ''}" data-country="${r.code}"
           title="${r.flag} ${r.name} · ${r.count} 个节点 · 平均 ${r.avg} ms · 最低 ${r.min} ms"
           style="left:${r.x}px;top:${r.y}px;--tm-w:${r.w}px;--tm-h:${r.h}px;background:${delayColor(r.avg)}"
@@ -2469,4 +2469,14 @@ button{max-width:100%;white-space:normal}
     .observe(document.body,{childList:true,subtree:true});
 })();
 </script>
-<style id="overlap-guard-20261216">.card,.hero-card,.sub-card,.treemap-card,.country-stats,#poolUsersPanel,.tab-nav,.stat-box{position:relative;isolation:isolate}main>*{position:relative}.app-bar{position:sticky;top:0;z-index:80}</style></body></html>
+<style id="overlap-guard-20261216">.card,.hero-card,.sub-card,.treemap-card,.country-stats,#poolUsersPanel,.tab-nav,.stat-box{position:relative;isolation:isolate}main>*{position:relative}.app-bar{position:sticky;top:0;z-index:80}</style><style id="quality-fix-20261216">
+@media(max-width:640px){.stat-value,.hero-stat-value{font-size:14px!important;white-space:normal!important;word-break:break-all}}
+.tm-block .tm-name{white-space:nowrap;overflow:hidden}
+@media(max-width:640px){
+ .brand-title{font-size:13px!important;white-space:nowrap}
+ #heroTierTitle{font-size:26px!important;white-space:nowrap}
+ .meta-chip-val{white-space:normal!important;overflow-wrap:anywhere;font-size:13px!important}
+ #trafficUsedText,#authCodeBadgeText{overflow-wrap:anywhere;white-space:normal!important}
+ .user-pill{max-width:118px}
+}
+</style></body></html>
