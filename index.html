@@ -902,11 +902,18 @@
         <input type="text" id="nodeSearchInput" class="server-search" placeholder="🔍 搜索国家/节点名/协议..." oninput="filterNodes()">
       </div>
 
-      <div class="servers-grid" id="serversGrid" style="margin-top: 14px;">
-        <div style="grid-column: 1 / -1; padding: 40px; text-align: center; color: var(--text-muted);">
-          正在从云端节点池拉取最新节点信息...
+      <div class="treemap-card">
+        <div class="treemap-head">
+          <span class="treemap-hint">面积 = 节点数 · 颜色 = 平均延迟 · 点一块查看该国节点</span>
+          <span class="treemap-legend"><span class="lg-fast">快</span><span class="lg-bar"></span><span class="lg-slow">慢</span></span>
+        </div>
+        <div class="treemap" id="countryTreemap">
+          <div class="treemap-loading">正在从云端节点池拉取最新节点信息...</div>
         </div>
       </div>
+      <div class="country-stats" id="countryStats"></div>
+      <div class="country-nodes-head" id="countryNodesHead" style="display:none"></div>
+      <div class="servers-grid" id="serversGrid" style="margin-top: 14px;"></div>
     </section>
 
   </main>
@@ -1649,11 +1656,89 @@
           const data = await yRes.json();
           parseNodesFromYaml((data.nodes || []).map(n => `- name: ${n.name}`).join('\n'));
         } else {
-          document.getElementById('serversGrid').innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--text-muted);">登录后可查看节点列表</div>';
+          document.getElementById('countryTreemap').innerHTML = '<div class="treemap-loading">登录后可查看节点统计</div>';
         }
       } catch (e) {
-        document.getElementById('serversGrid').innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--text-muted);">节点列表加载失败，请刷新重试</div>';
+        document.getElementById('countryTreemap').innerHTML = '<div class="treemap-loading">节点统计加载失败，请刷新重试</div>';
       }
+    }
+
+    const COUNTRY_DEFS = [
+      { code: 'US', name: '美国', flag: '🇺🇸', markers: ['美国', '🇺🇸', 'United States', 'USA'] },
+      { code: 'GB', name: '英国', flag: '🇬🇧', markers: ['英国', '🇬🇧', 'United Kingdom', 'Britain', 'GBR'] },
+      { code: 'NL', name: '荷兰', flag: '🇳🇱', markers: ['荷兰', '🇳🇱', 'Netherlands', 'Holland', 'NLD'] },
+      { code: 'DE', name: '德国', flag: '🇩🇪', markers: ['德国', '🇩🇪', 'Germany', 'DEU'] },
+      { code: 'IT', name: '意大利', flag: '🇮🇹', markers: ['意大利', '🇮🇹', 'Italy', 'ITA'] },
+      { code: 'JP', name: '日本', flag: '🇯🇵', markers: ['日本', '🇯🇵', 'Japan', 'JPN'] },
+      { code: 'HK', name: '香港', flag: '🇭🇰', markers: ['香港', '🇭🇰', 'Hong Kong', 'HKG'] },
+      { code: 'TW', name: '台湾', flag: '🇹🇼', markers: ['台湾', '🇹🇼', 'Taiwan', 'TWN'] },
+    ];
+    const OTHER_DEF = { code: 'OTHER', name: '其他', flag: '🌍', markers: [] };
+    let selectedCountry = null;
+    let countryGroups = [];
+
+    function classifyCountry(raw) {
+      for (const def of COUNTRY_DEFS) {
+        for (const m of def.markers) {
+          if (raw.includes(m)) return def;
+        }
+        if (new RegExp('(^|[^A-Za-z])' + def.code + '[-_]').test(raw)) return def;
+      }
+      return OTHER_DEF;
+    }
+
+    function escHtml(t) {
+      return String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function delayColor(delay) {
+      const stops = [[120, 145], [300, 95], [500, 50], [800, 25], [1100, 0]];
+      let hue = 0;
+      if (delay <= stops[0][0]) hue = stops[0][1];
+      else if (delay >= stops[stops.length - 1][0]) hue = 0;
+      else {
+        for (let i = 1; i < stops.length; i++) {
+          if (delay <= stops[i][0]) {
+            const [d0, h0] = stops[i - 1], [d1, h1] = stops[i];
+            hue = h0 + (h1 - h0) * (delay - d0) / (d1 - d0);
+            break;
+          }
+        }
+      }
+      const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+      return `hsl(${Math.round(hue)}, ${dark ? 58 : 62}%, ${dark ? 40 : 44}%)`;
+    }
+
+    // Squarified treemap layout: items [{value}], returns rects in same order.
+    function squarify(items, x, y, w, h) {
+      const total = items.reduce((a, b) => a + b.value, 0) || 1;
+      const scaled = items.map(it => ({ ...it, area: it.value / total * w * h }));
+      const rects = [];
+      let cx = x, cy = y, cw = w, ch = h, row = [];
+      const worst = (rowItems, side) => {
+        const sum = rowItems.reduce((a, b) => a + b.area, 0);
+        return Math.max(...rowItems.map(it => Math.max(side * side * it.area / (sum * sum), sum * sum / (side * side * it.area))));
+      };
+      const layoutRow = () => {
+        const sum = row.reduce((a, b) => a + b.area, 0);
+        if (cw <= ch) {
+          const rh = sum / cw; let rx = cx;
+          for (const it of row) { const rw = it.area / rh; rects.push({ ...it, x: rx, y: cy, w: rw, h: rh }); rx += rw; }
+          cy += rh; ch -= rh;
+        } else {
+          const rw = sum / ch; let ry = cy;
+          for (const it of row) { const rh = it.area / rw; rects.push({ ...it, x: cx, y: ry, w: rw, h: rh }); ry += rh; }
+          cx += rw; cw -= rw;
+        }
+        row = [];
+      };
+      for (const it of scaled) {
+        const side = Math.min(cw, ch);
+        if (row.length && worst([...row, it], side) > worst(row, side)) layoutRow();
+        row.push(it);
+      }
+      if (row.length) layoutRow();
+      return rects;
     }
 
     function parseNodesFromYaml(yamlText) {
@@ -1670,38 +1755,95 @@
             type = match[1];
             delay = parseInt(match[2]);
           }
-
-          let flag = '🌐';
-          const upper = raw.toUpperCase();
-          if (raw.includes('美') || upper.includes('US') || upper.includes('UNITED') || raw.includes('🇺🇸')) flag = '🇺🇸';
-          else if (raw.includes('日') || upper.includes('JP') || upper.includes('JAPAN') || raw.includes('🇯🇵')) flag = '🇯🇵';
-          else if (raw.includes('德') || upper.includes('DE') || upper.includes('GERMAN') || raw.includes('🇩🇪')) flag = '🇩🇪';
-          else if (raw.includes('新') || upper.includes('SG') || upper.includes('SINGAPORE') || raw.includes('🇸🇬')) flag = '🇸🇬';
-          else if (raw.includes('港') || upper.includes('HK') || upper.includes('HONG') || raw.includes('🇭🇰')) flag = '🇭🇰';
-          else if (raw.includes('台') || upper.includes('TW') || upper.includes('TAIWAN') || raw.includes('🇹🇼')) flag = '🇹🇼';
-          else if (raw.includes('英') || upper.includes('UK') || upper.includes('GB') || raw.includes('🇬🇧')) flag = '🇬🇧';
-          else if (raw.includes('加') || upper.includes('CA') || upper.includes('CANADA') || raw.includes('🇨🇦')) flag = '🇨🇦';
-          else if (raw.includes('韩') || upper.includes('KR') || upper.includes('KOREA') || raw.includes('🇰🇷')) flag = '🇰🇷';
-
+          const def = classifyCountry(raw);
           let cleanName = raw.replace(/\[.*?\]\s*/, '').trim();
           cleanName = cleanName.replace(/[\uFFFD\uD800-\uDFFF]+/g, '').replace(/[^\x20-\x7E\u4e00-\u9fa5\u3040-\u30ff\u1100-\u11ff]+/g, ' ').trim();
           if (!cleanName || cleanName.length < 2) {
-            cleanName = `${flag} ${type} 高速节点 #${parsed.length + 1}`;
+            cleanName = `${def.flag} ${type} 高速节点 #${parsed.length + 1}`;
           }
-
-          parsed.push({
-            name: cleanName,
-            raw,
-            type,
-            delay,
-            flag
-          });
+          parsed.push({ name: cleanName, raw, type, delay, flag: def.flag, country: def.code });
         }
       }
-
       allNodes = parsed;
       document.getElementById('nodeCountBadge').textContent = `${allNodes.length} NODES`;
-      renderNodes(allNodes.slice(0, 60));
+      buildCountryGroups();
+      renderTreemap();
+      renderCountryStats();
+      if (selectedCountry) showCountryNodes(selectedCountry);
+    }
+
+    function buildCountryGroups() {
+      const map = new Map();
+      for (const n of allNodes) {
+        if (!map.has(n.country)) {
+          const def = COUNTRY_DEFS.find(d => d.code === n.country) || OTHER_DEF;
+          map.set(n.country, { ...def, nodes: [] });
+        }
+        map.get(n.country).nodes.push(n);
+      }
+      countryGroups = [...map.values()].map(g => {
+        const delays = g.nodes.map(n => n.delay);
+        return { ...g, count: g.nodes.length,
+          avg: Math.round(delays.reduce((a, b) => a + b, 0) / delays.length),
+          min: Math.min(...delays) };
+      }).sort((a, b) => b.count - a.count);
+    }
+
+    function renderTreemap() {
+      const box = document.getElementById('countryTreemap');
+      if (!box) return;
+      if (!countryGroups.length) {
+        box.innerHTML = '<div class="treemap-loading">暂无节点数据</div>';
+        return;
+      }
+      const W = box.clientWidth || 600, H = box.clientHeight || 420;
+      const rects = squarify(countryGroups.map(g => ({ ...g, value: g.count })), 0, 0, W, H);
+      box.innerHTML = rects.map(r => {
+        const big = r.w >= 130 && r.h >= 84, mid = r.w >= 84 && r.h >= 66, small = r.w >= 44 && r.h >= 34;
+        const nameSize = big ? 21 : mid ? 16 : (r.name.length >= 3 && r.w < 72 ? 10.5 : 12);
+        const label = small
+          ? `<div class="tm-name" style="font-size:${nameSize}px">${r.flag} ${r.name}</div>` +
+            (mid ? `<div class="tm-meta" style="font-size:${big ? 14 : 12}px">${r.count} 个节点${big ? ' · ' + Math.round(r.count / allNodes.length * 100) + '%' : ''}</div>
+                   <div class="tm-meta" style="font-size:${big ? 14 : 12}px">平均 ${r.avg} ms</div>` : '')
+          : `<div class="tm-name" style="font-size:11px">${r.flag}${r.name}</div>`;
+        return `<button type="button" class="tm-block${selectedCountry === r.code ? ' selected' : ''}" data-country="${r.code}"
+          title="${r.flag} ${r.name} · ${r.count} 个节点 · 平均 ${r.avg} ms · 最低 ${r.min} ms"
+          style="left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px;background:${delayColor(r.avg)}"
+          onclick="selectCountry('${r.code}')">${label}</button>`;
+      }).join('');
+    }
+
+    function renderCountryStats() {
+      const el = document.getElementById('countryStats');
+      if (!el) return;
+      if (!countryGroups.length) { el.innerHTML = ''; return; }
+      el.innerHTML = `<table><thead><tr><th>国家</th><th>节点数</th><th>占比</th><th>平均延迟</th><th>最低延迟</th></tr></thead><tbody>` +
+        countryGroups.map(g => `<tr data-country="${g.code}" class="${selectedCountry === g.code ? 'selected' : ''}" onclick="selectCountry('${g.code}')">
+          <td><span class="cs-dot" style="background:${delayColor(g.avg)}"></span>${g.flag} ${g.name}</td>
+          <td>${g.count}</td><td>${(g.count / allNodes.length * 100).toFixed(1)}%</td>
+          <td>${g.avg} ms</td><td>${g.min} ms</td></tr>`).join('') +
+        `</tbody></table>`;
+    }
+
+    function selectCountry(code) {
+      selectedCountry = (selectedCountry === code) ? null : code;
+      document.getElementById('nodeSearchInput').value = '';
+      renderTreemap();
+      renderCountryStats();
+      if (selectedCountry) showCountryNodes(selectedCountry);
+      else {
+        document.getElementById('countryNodesHead').style.display = 'none';
+        document.getElementById('serversGrid').innerHTML = '';
+      }
+    }
+
+    function showCountryNodes(code) {
+      const g = countryGroups.find(x => x.code === code);
+      if (!g) return;
+      const head = document.getElementById('countryNodesHead');
+      head.style.display = 'block';
+      head.innerHTML = `${g.flag} ${g.name}节点<span class="cnh-sub">${g.count} 个 · 平均 ${g.avg} ms · 最低 ${g.min} ms</span>`;
+      renderNodes([...g.nodes].sort((a, b) => a.delay - b.delay));
     }
 
     function renderNodes(nodes) {
@@ -1710,19 +1852,18 @@
         grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--text-muted);">未找到匹配的节点</div>';
         return;
       }
-
       grid.innerHTML = nodes.map(n => `
         <div class="server-card">
           <div class="server-top">
-            <div class="server-title" title="${n.name}">
-              ${n.flag} ${n.name}
+            <div class="server-title" title="${escHtml(n.name)}">
+              ${n.flag} ${escHtml(n.name)}
             </div>
             <div class="status-badge">
               <span class="status-dot-green"></span> 在线
             </div>
           </div>
           <div class="server-tags">
-            <span class="tag-pill">${n.type}</span>
+            <span class="tag-pill">${escHtml(n.type)}</span>
             <span class="tag-pill">Reality</span>
             <span class="tag-pill">1.0x</span>
           </div>
@@ -1736,17 +1877,28 @@
 
     function filterNodes() {
       const q = document.getElementById('nodeSearchInput').value.trim().toLowerCase();
+      const head = document.getElementById('countryNodesHead');
       if (!q) {
-        renderNodes(allNodes.slice(0, 60));
+        if (selectedCountry) showCountryNodes(selectedCountry);
+        else { head.style.display = 'none'; document.getElementById('serversGrid').innerHTML = ''; }
         return;
       }
-      const filtered = allNodes.filter(n => 
-        n.name.toLowerCase().includes(q) || 
-        n.type.toLowerCase().includes(q) || 
-        n.flag.includes(q)
+      const filtered = allNodes.filter(n =>
+        n.name.toLowerCase().includes(q) ||
+        n.type.toLowerCase().includes(q) ||
+        n.flag.includes(q) ||
+        (COUNTRY_DEFS.find(d => d.code === n.country) || OTHER_DEF).name.includes(q)
       );
-      renderNodes(filtered.slice(0, 60));
+      head.style.display = 'block';
+      head.innerHTML = `🔍 搜索结果<span class="cnh-sub">${filtered.length} 个节点</span>`;
+      renderNodes(filtered.slice(0, 120));
     }
+
+    let tmResizeTimer = null;
+    window.addEventListener('resize', () => {
+      clearTimeout(tmResizeTimer);
+      tmResizeTimer = setTimeout(() => { if (countryGroups.length) renderTreemap(); }, 160);
+    });
 
     // Startup
     checkAuthGate();
@@ -2190,5 +2342,39 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background:var(--ambie
 .sub-input-row .btn-filled{flex:none}
 @media (max-width:640px){.sub-input{width:100%!important;flex:none!important}}
 
+
+/* ===== Country treemap ===== */
+.treemap-card{margin-top:14px;padding:16px;border-radius:26px;background:var(--glass);border:1px solid var(--hairline);
+  box-shadow:var(--shadow-sm),inset 0 1px 0 var(--highlight);backdrop-filter:blur(20px) saturate(1.7);-webkit-backdrop-filter:blur(20px) saturate(1.7)}
+.treemap-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.treemap-hint{font-size:12.5px;color:var(--text-muted);font-weight:600}
+.treemap-legend{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--text-muted);font-weight:650}
+.lg-bar{width:96px;height:8px;border-radius:999px;background:linear-gradient(90deg,hsl(145,65%,45%),hsl(95,65%,45%),hsl(50,90%,50%),hsl(25,90%,52%),hsl(0,75%,52%))}
+.treemap{position:relative;width:100%;height:420px;border-radius:18px;overflow:hidden}
+.treemap-loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--text-muted);font-size:14px}
+.tm-block{position:absolute;box-sizing:border-box;border:2px solid transparent;background-clip:padding-box;border-radius:12px;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;
+  padding:9px 10px;color:#fff;cursor:pointer;overflow:hidden;text-align:left;font-family:inherit;
+  transition:filter .18s var(--ease),transform .18s var(--ease)}
+.tm-block:hover{filter:brightness(1.08)}
+.tm-block.selected{border-color:#fff;box-shadow:inset 0 0 0 2px rgba(0,0,0,.25),0 6px 18px rgba(0,0,0,.25);z-index:2}
+.tm-name{font-weight:800;line-height:1.15;text-shadow:0 1px 3px rgba(0,0,0,.35);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tm-meta{margin-top:3px;font-weight:650;opacity:.95;text-shadow:0 1px 3px rgba(0,0,0,.35);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.country-stats{margin-top:14px;border-radius:22px;overflow:hidden;background:var(--glass);border:1px solid var(--hairline);
+  box-shadow:var(--shadow-sm),inset 0 1px 0 var(--highlight);backdrop-filter:blur(20px) saturate(1.7);-webkit-backdrop-filter:blur(20px) saturate(1.7)}
+.country-stats table{width:100%;border-collapse:collapse;font-size:13.5px;color:var(--text)}
+.country-stats th{text-align:right;padding:12px 14px;color:var(--text-muted);font-weight:650;white-space:nowrap;border-bottom:1px solid var(--hairline)}
+.country-stats th:first-child{text-align:left}
+.country-stats td{text-align:right;padding:11px 14px;border-bottom:1px solid var(--hairline);white-space:nowrap;font-variant-numeric:tabular-nums}
+.country-stats td:first-child{text-align:left;font-weight:700}
+.country-stats tr:last-child td{border-bottom:none}
+.country-stats tbody tr{cursor:pointer;transition:background .15s var(--ease)}
+.country-stats tbody tr:hover{background:var(--fill)}
+.country-stats tbody tr.selected{background:var(--fill)}
+.cs-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;vertical-align:1px}
+.country-nodes-head{margin-top:20px;font-size:16px;font-weight:800;color:var(--text)}
+.country-nodes-head .cnh-sub{font-size:12.5px;color:var(--text-muted);font-weight:600;margin-left:8px}
+@media (max-width:640px){.treemap{height:340px}.treemap-card{padding:12px;border-radius:22px}
+  .country-stats th,.country-stats td{padding:10px 9px;font-size:12.5px}.lg-bar{width:64px}}
+@media (min-width:1025px){.treemap{height:400px}}
 </style>
 </body></html>
