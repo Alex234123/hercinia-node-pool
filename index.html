@@ -903,7 +903,7 @@
       </div>
 
       <div class="country-overview" id="countryOverview">
-        <div class="co-loading">正在从云端节点池拉取最新节点信息...</div>
+        <div class="co-skeleton" aria-label="正在加载节点"><div class="sk sk-bar"></div><div class="sk-row"><div class="sk sk-card"></div><div class="sk sk-card"></div></div></div>
       </div>
       <div class="country-nodes-head" id="countryNodesHead" style="display:none"></div>
       <div class="servers-grid" id="serversGrid" style="margin-top: 14px;"></div>
@@ -1241,12 +1241,25 @@
       document.documentElement.setAttribute('data-theme', savedTheme);
       document.getElementById('themeToggleBtn').textContent = savedTheme === 'dark' ? '☀️' : '🌙';
     }
-    document.getElementById('themeToggleBtn').addEventListener('click', () => {
+    document.getElementById('themeToggleBtn').addEventListener('click', (ev) => {
       const current = document.documentElement.getAttribute('data-theme') || 'dark';
       const target = current === 'dark' ? 'light' : 'dark';
-      document.documentElement.setAttribute('data-theme', target);
-      localStorage.setItem('hercinia_theme', target);
-      document.getElementById('themeToggleBtn').textContent = target === 'dark' ? '☀️' : '🌙';
+      const apply = () => {
+        document.documentElement.setAttribute('data-theme', target);
+        localStorage.setItem('hercinia_theme', target);
+        document.getElementById('themeToggleBtn').textContent = target === 'dark' ? '☀️' : '🌙';
+      };
+      const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (!document.startViewTransition || reduced) { apply(); return; }
+      const btn = ev.currentTarget.getBoundingClientRect();
+      const x = btn.left + btn.width / 2, y = btn.top + btn.height / 2;
+      const r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+      const vt = document.startViewTransition(apply);
+      vt.ready.then(() => {
+        document.documentElement.animate(
+          { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] },
+          { duration: 620, easing: 'cubic-bezier(.32,.72,.24,1)', pseudoElement: '::view-transition-new(root)' });
+      }).catch(() => {});
     });
     initTheme();
 
@@ -1466,6 +1479,13 @@
       const toast = document.getElementById('toastMsg');
       toast.textContent = msg;
       toast.classList.add('show');
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches && toast.animate) {
+        toast.animate([
+          { transform: 'translateY(16px) scale(.94)', opacity: 0 },
+          { transform: 'translateY(-4px) scale(1.02)', opacity: 1, offset: .65 },
+          { transform: 'translateY(0) scale(1)', opacity: 1 }
+        ], { duration: 460, easing: 'cubic-bezier(.32,.72,.24,1)' });
+      }
       setTimeout(() => toast.classList.remove('show'), 2800);
     }
 
@@ -1567,6 +1587,14 @@
       inp.select();
       navigator.clipboard.writeText(inp.value).then(() => {
         showToast('✓ 专属订阅地址已复制到剪贴板！');
+        const btn = document.querySelector('.sub-input-row .btn-filled');
+        if (btn && !btn.dataset.copying) {
+          btn.dataset.copying = '1';
+          const orig = btn.textContent;
+          btn.textContent = '✓ 已复制';
+          btn.classList.add('copy-done');
+          setTimeout(() => { btn.textContent = orig; btn.classList.remove('copy-done'); delete btn.dataset.copying; }, 1700);
+        }
       });
     }
 
@@ -1778,9 +1806,9 @@
         <button type="button" class="cc-card${selectedCountry === g.code ? ' selected' : ''}" data-country="${g.code}"
           aria-pressed="${selectedCountry === g.code}" onclick="selectCountry('${g.code}')">
           <span class="cc-top"><span class="cc-name">${g.flag} ${g.name}</span><span class="cc-share">${(g.count / total * 100).toFixed(1)}%</span></span>
-          <span class="cc-count">${g.count}<span class="cc-unit"> 个节点</span></span>
+          <span class="cc-count" data-count="${g.count}">${g.count}<span class="cc-unit"> 个节点</span></span>
           <span class="cc-bar"><span class="cc-bar-fill" style="width:${Math.max(4, g.count / maxCount * 100).toFixed(1)}%;background:${countryColor(g, i)}"></span></span>
-          <span class="cc-delay"><span class="cc-dot" style="background:${delayDot(g.avg)}"></span>平均 ${g.avg}ms<span class="cc-min"> · 最低 ${g.min}ms</span></span>
+          <span class="cc-delay"><span class="cc-dot" style="background:${delayDot(g.avg)};color:${delayDot(g.avg)}"></span>平均 ${g.avg}ms<span class="cc-min"> · 最低 ${g.min}ms</span></span>
         </button>`).join('');
       box.innerHTML = `
         <div class="co-head">
@@ -1790,6 +1818,38 @@
         <div class="co-bar" role="group" aria-label="各国节点占比">${bar}</div>
         <div class="co-legend-row">${legend}</div>
         <div class="cc-grid">${cards}</div>`;
+      animateCountryOverview(box, total);
+    }
+
+    let lastAnimatedTotal = -1;
+    function animateCountryOverview(box, total) {
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const first = lastAnimatedTotal !== total;
+      lastAnimatedTotal = total;
+      if (!first || !box.animate) return;
+      box.querySelectorAll('.co-seg').forEach((seg, i) => {
+        seg.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }],
+          { duration: 720, delay: i * 70, easing: 'cubic-bezier(.32,.72,.24,1)', fill: 'backwards' });
+        seg.style.transformOrigin = 'left center';
+      });
+      box.querySelectorAll('.cc-card').forEach((card, i) => {
+        card.animate([
+          { transform: 'translateY(18px) scale(.97)', opacity: 0 },
+          { transform: 'translateY(0) scale(1)', opacity: 1 }
+        ], { duration: 560, delay: 90 + i * 65, easing: 'cubic-bezier(.32,.72,.24,1)', fill: 'backwards' });
+        const num = card.querySelector('.cc-count');
+        const target = parseInt(num.dataset.count, 10) || 0;
+        const unit = num.querySelector('.cc-unit');
+        const t0 = performance.now() + 90 + i * 65, dur = 700;
+        const tick = (now) => {
+          const t = Math.min(1, Math.max(0, (now - t0) / dur));
+          const eased = 1 - Math.pow(1 - t, 3);
+          num.firstChild.textContent = Math.round(target * eased);
+          if (t < 1) requestAnimationFrame(tick);
+          else num.firstChild.textContent = target;
+        };
+        requestAnimationFrame(tick);
+      });
     }
 
     function selectCountry(code) {
@@ -1839,6 +1899,14 @@
           </div>
         </div>
       `).join('');
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches && grid.animate) {
+        [...grid.children].slice(0, 24).forEach((card, i) => {
+          card.animate([
+            { transform: 'translateY(14px)', opacity: 0 },
+            { transform: 'translateY(0)', opacity: 1 }
+          ], { duration: 440, delay: i * 36, easing: 'cubic-bezier(.32,.72,.24,1)', fill: 'backwards' });
+        });
+      }
     }
 
     function filterNodes() {
@@ -2447,4 +2515,85 @@ button{max-width:100%;white-space:normal}
  #trafficUsedText,#authCodeBadgeText{overflow-wrap:anywhere;white-space:normal!important}
  .user-pill{max-width:118px}
 }
-</style></body></html>
+</style>
+<style id="anim-layer-20261217">
+/* ===== 灵动动画层：原生现代技术，零依赖 ===== */
+@property --aurora-angle { syntax:'<angle>'; initial-value:0deg; inherits:false; }
+body::before{
+  content:'';position:fixed;inset:-25%;z-index:-1;pointer-events:none;
+  background:
+    radial-gradient(38% 32% at 18% 22%, rgba(140,170,255,.34), transparent 70%),
+    radial-gradient(34% 30% at 82% 16%, rgba(244,183,213,.30), transparent 70%),
+    radial-gradient(40% 36% at 72% 84%, rgba(147,222,196,.28), transparent 70%),
+    conic-gradient(from var(--aurora-angle) at 50% 50%, rgba(160,190,255,.10), rgba(244,183,213,.10), rgba(147,222,196,.10), rgba(160,190,255,.10));
+  animation:aurora-flow 26s ease-in-out infinite alternate;
+}
+[data-theme="dark"] body::before{opacity:.55}
+[data-theme="light"] body::before{opacity:.5}
+@keyframes aurora-flow{
+  from{--aurora-angle:0deg;transform:translate3d(-1.5%,-1%,0) scale(1)}
+  to{--aurora-angle:120deg;transform:translate3d(1.5%,1.2%,0) scale(1.06)}
+}
+/* View Transitions: 主题圆形揭示 */
+::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+::view-transition-old(root){z-index:1}
+::view-transition-new(root){z-index:2}
+/* 滚动驱动显现（支持时） */
+@supports (animation-timeline: view()) {
+  .server-card,.hero-card,.sub-card{
+    animation:card-reveal both cubic-bezier(.32,.72,.24,1);
+    animation-timeline:view();
+    animation-range:entry 0% entry 55%;
+  }
+}
+@keyframes card-reveal{from{opacity:0;transform:translateY(22px) scale(.98)}to{opacity:1;transform:none}}
+/* 卡片按压 + 指针高光 */
+.cc-card{position:relative;overflow:hidden}
+.cc-card::after{
+  content:'';position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .25s;
+  background:radial-gradient(220px circle at var(--mx,50%) var(--my,50%), rgba(255,255,255,.38), transparent 65%);
+}
+[data-theme="dark"] .cc-card::after{background:radial-gradient(220px circle at var(--mx,50%) var(--my,50%), rgba(255,255,255,.14), transparent 65%)}
+.cc-card:hover::after{opacity:1}
+.cc-card:active{transform:scale(.965)}
+.co-seg:active{filter:brightness(1.18)}
+/* 延迟点呼吸 */
+.cc-delay .cc-dot{animation:dot-pulse 2.2s ease-out infinite}
+@keyframes dot-pulse{
+  0%{box-shadow:0 0 0 0 color-mix(in srgb, currentColor 42%, transparent)}
+  70%{box-shadow:0 0 0 7px transparent}
+  100%{box-shadow:0 0 0 0 transparent}
+}
+/* 复制成功 */
+.copy-done{animation:copy-pop .45s cubic-bezier(.32,.72,.24,1)}
+@keyframes copy-pop{0%{transform:scale(.94)}55%{transform:scale(1.06)}100%{transform:scale(1)}}
+/* 骨架屏 */
+.co-skeleton{padding:4px 0}
+.sk{border-radius:14px;background:linear-gradient(100deg,var(--fill) 40%,var(--fill-strong,rgba(120,120,128,.22)) 50%,var(--fill) 60%);
+  background-size:220% 100%;animation:sk-shimmer 1.35s ease-in-out infinite}
+.sk-bar{height:16px;border-radius:999px;margin-bottom:16px}
+.sk-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.sk-card{height:118px;border-radius:20px}
+@keyframes sk-shimmer{from{background-position:180% 0}to{background-position:-60% 0}}
+/* 展开标题淡入 */
+.country-nodes-head{animation:head-in .4s cubic-bezier(.32,.72,.24,1)}
+@keyframes head-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce){
+  body::before,.cc-delay .cc-dot,.sk,.country-nodes-head{animation:none!important}
+  .server-card,.hero-card,.sub-card{animation:none!important}
+  .cc-card,.co-seg{transition:none!important}
+  .cc-card:active{transform:none}
+}
+</style>
+<script id="anim-layer-js">
+(function(){
+  document.addEventListener('pointermove', function(e){
+    var card = e.target.closest && e.target.closest('.cc-card');
+    if (!card) return;
+    var r = card.getBoundingClientRect();
+    card.style.setProperty('--mx', ((e.clientX - r.left) / r.width * 100) + '%');
+    card.style.setProperty('--my', ((e.clientY - r.top) / r.height * 100) + '%');
+  }, { passive: true });
+})();
+</script>
+</body></html>
