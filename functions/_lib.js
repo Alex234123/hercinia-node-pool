@@ -96,3 +96,35 @@ export function isExpired(dtStr) {
   if (!dtStr) return false;
   return new Date() > new Date(String(dtStr).replace(/-/g, '/'));
 }
+
+// GitHub Actions OIDC: lets the update workflow fetch custom KV sources
+// (same KV the admin edits) without any stored secret.
+let __jwksCache = null;
+export async function verifyActionsOidc(request) {
+  const token = bearer(request);
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  let header, payload;
+  try {
+    header = JSON.parse(b64urlDecodeStr(parts[0]));
+    payload = JSON.parse(b64urlDecodeStr(parts[1]));
+  } catch (e) { return null; }
+  if (header.alg !== 'RS256') return null;
+  if (payload.iss !== 'https://token.actions.githubusercontent.com') return null;
+  if (payload.aud !== 'pool-sources') return null;
+  if (payload.repository !== 'Alex234123/hercinia-node-pool') return null;
+  if (!payload.exp || Math.floor(Date.now() / 1000) > payload.exp) return null;
+  try {
+    if (!__jwksCache) {
+      const r = await fetch('https://token.actions.githubusercontent.com/.well-known/jwks');
+      if (!r.ok) return null;
+      __jwksCache = await r.json();
+    }
+    const jwk = (__jwksCache.keys || []).find(k => k.kid === header.kid);
+    if (!jwk) return null;
+    const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+    const sig = Uint8Array.from(atob(parts[2].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+    const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, sig, new TextEncoder().encode(parts[0] + '.' + parts[1]));
+    return ok ? payload : null;
+  } catch (e) { return null; }
+}

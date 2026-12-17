@@ -745,7 +745,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
         <h4>聚合订阅源</h4>
 
-        <p id="admStatSourceCount">18</p>
+        <p id="admStatSourceCount">—</p>
 
       </div>
 
@@ -753,7 +753,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
         <h4>当前存活节点</h4>
 
-        <p id="admStatAliveCount" style="color: var(--success);">696</p>
+        <p id="admStatAliveCount" style="color: var(--success);">—</p>
 
       </div>
 
@@ -891,7 +891,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
       <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 16px;">
 
-        在此输入的 Clash 订阅链接或节点文件将由底层探活引擎统一并发测速探活，聚合汇入每位用户的专属订阅链接。支持即时在线连通性验证。
+        下表为探活引擎每次实际拉取的全部订阅源：内置源来自 update_pool.py，自定义源存于 KV 并在下次探活时一并拉取。新增自定义源将聚合汇入每位用户的专属订阅链接。支持即时在线连通性验证。
 
       </p>
 
@@ -1126,270 +1126,36 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
 
 
+    // Single source of truth: KV via /api/sync. __db is an in-memory mirror
+    // of the last KV read only; nothing is persisted to localStorage, and
+    // every edit writes back to KV then reloads from KV.
+    let __cloudLoaded = false;
+    let __db = { codes: [], users: [], deleted: [], sources: [], notice: '' };
+    let __builtinSources = [];
+    const __dbKeys = { hercinia_auth_codes:'codes', hercinia_account_auth:'users', hercinia_deleted_codes:'deleted', hercinia_sources:'sources', hercinia_notice:'notice' };
+    function dbGet(key) { const f = __dbKeys[key]; if (!f) return null; return f === 'notice' ? __db.notice : JSON.stringify(__db[f]); }
+    function dbSet(key, val) { const f = __dbKeys[key]; if (!f) return; __db[f] = f === 'notice' ? String(val) : JSON.parse(val); }
     async function initDatabase() {
-
-      // Sync from Cloudflare KV API first (跨端实时云数据库)
-
       try {
-
-        const cloudRes = await fetch('/api/sync?_t=' + Date.now(), {headers:{Authorization:'Bearer '+(sessionStorage.getItem('hercinia_admin_token')||'')}});
-
-        if (cloudRes.ok) {
-
-          const json = await cloudRes.json();
-
-          if (json.success && json.data) {
-
-            if (json.data.codes && json.data.codes.length > 0) {
-
-              localStorage.setItem('hercinia_auth_codes', JSON.stringify(json.data.codes));
-
-            }
-
-            if (json.data.users && json.data.users.length > 0) {
-
-              localStorage.setItem('hercinia_account_auth', JSON.stringify(json.data.users));
-
-            }
-
-            if (json.data.deleted) {
-
-              localStorage.setItem('hercinia_deleted_codes', JSON.stringify(json.data.deleted));
-
-            }
-
-            if (json.data.sources && json.data.sources.length > 0) {
-
-              localStorage.setItem('hercinia_sources', JSON.stringify(json.data.sources));
-
-            }
-
-            if (json.data.notice !== undefined && json.data.notice !== null) {
-
-              localStorage.setItem('hercinia_notice', json.data.notice);
-
-              const txtEl = document.getElementById('noticeTextInput');
-
-              if (txtEl) txtEl.value = json.data.notice;
-
-            }
-
-          }
-
-        }
-
-      } catch (e) {}
-
-
-
-      // Fallback: Sync from codes.json if available
-
-      try {
-
-        const res = await fetch('../codes.json?_t=' + Date.now());
-
-        if (res.ok) {
-
-          const remoteCodes = await res.json();
-
-          let localCodes = JSON.parse(localStorage.getItem('hercinia_auth_codes') || '[]');
-
-          const deletedCodes = JSON.parse(localStorage.getItem('hercinia_deleted_codes') || '[]');
-
-          remoteCodes.forEach(rc => {
-
-            const isDeleted = deletedCodes.includes(rc.code.toLowerCase());
-
-            const exists = localCodes.find(lc => lc.code.toLowerCase() === rc.code.toLowerCase());
-
-            if (!exists && !isDeleted) {
-
-              localCodes.push(rc);
-
-            }
-
-          });
-
-          localStorage.setItem('hercinia_auth_codes', JSON.stringify(localCodes));
-
-        }
-
-      } catch (e) {}
-
-
-
-      if (!localStorage.getItem('hercinia_auth_codes')) {
-
-        const defaultCodes = [
-
-          {
-
-            id: 1,
-
-            code: 'hercinia888',
-
-            package_days: 365,
-
-            package_type: 'official',
-
-            create_time: '2026-10-16 00:00:00',
-
-            code_expire_time: '2027-10-16 23:59:59',
-
-            status: 0,
-
-            bind_account: null,
-
-            activate_time: null
-
-          },
-
-          {
-
-            id: 2,
-
-            code: 'HERCINIA-TRIAL-01',
-
-            package_days: 7,
-
-            package_type: 'trial',
-
-            create_time: '2026-10-16 00:00:00',
-
-            code_expire_time: '2027-10-16 23:59:59',
-
-            status: 0,
-
-            bind_account: null,
-
-            activate_time: null
-
-          },
-
-          {
-
-            id: 3,
-
-            code: 'HERCINIA-MONTH-01',
-
-            package_days: 30,
-
-            package_type: 'official',
-
-            create_time: '2026-10-16 00:00:00',
-
-            code_expire_time: '2027-10-16 23:59:59',
-
-            status: 0,
-
-            bind_account: null,
-
-            activate_time: null
-
-          },
-
-          {
-
-            id: 4,
-
-            code: 'HERCINIA-QUARTER-01',
-
-            package_days: 90,
-
-            package_type: 'official',
-
-            create_time: '2026-10-16 00:00:00',
-
-            code_expire_time: '2027-10-16 23:59:59',
-
-            status: 0,
-
-            bind_account: null,
-
-            activate_time: null
-
-          },
-
-          {
-
-            id: 5,
-
-            code: 'HERCINIA-YEAR-01',
-
-            package_days: 365,
-
-            package_type: 'official',
-
-            create_time: '2026-10-16 00:00:00',
-
-            code_expire_time: '2027-10-16 23:59:59',
-
-            status: 0,
-
-            bind_account: null,
-
-            activate_time: null
-
-          }
-
-        ];
-
-        localStorage.setItem('hercinia_auth_codes', JSON.stringify(defaultCodes));
-
-      }
-
-
-
-      if (!localStorage.getItem('hercinia_account_auth')) {
-
-        const defaultAccounts = [
-
-          {
-
-            id: 1,
-
-            account: '2364645344@qq.com',
-
-            auth_expire_time: '2027-10-16 23:59:59',
-
-            last_auth_code: 'hercinia888',
-
-            used_trial: false
-
-          }
-
-        ];
-
-        localStorage.setItem('hercinia_account_auth', JSON.stringify(defaultAccounts));
-
-      }
-
-
-
-      if (!localStorage.getItem('hercinia_sources')) {
-
-        const defaultSources = [
-
-          { url: 'https://fastly.jsdelivr.net/gh/ermaozi/get_subscribe@main/subscribe/clash.yml', type: 'Clash YAML', status: '在线 (200 OK)' },
-
-          { url: 'https://testingcf.jsdelivr.net/gh/anaer/Sub@main/clash.yaml', type: 'Clash YAML', status: '在线 (200 OK)' },
-
-          { url: 'https://fastly.jsdelivr.net/gh/ripaojiedian/freenode@main/clash', type: 'Base64/YAML', status: '在线 (200 OK)' }
-
-        ];
-
-        localStorage.setItem('hercinia_sources', JSON.stringify(defaultSources));
-
-      }
-
-
-
-      if (!localStorage.getItem('hercinia_notice')) {
-
-        localStorage.setItem('hercinia_notice', '全新 24/7 边缘节点云池已就绪！采用授权码注册体系，节点每 6 小时自动化探活。');
-
-      }
-
+        const token = sessionStorage.getItem('hercinia_admin_token') || '';
+        if (!token) return false;
+        const headers = { Authorization: 'Bearer ' + token };
+        const [cloudRes, srcRes] = await Promise.all([
+          fetch('/api/sync?_t=' + Date.now(), { headers }),
+          fetch('/api/admin/sources?_t=' + Date.now(), { headers }).catch(() => null)
+        ]);
+        if (!cloudRes.ok) return false;
+        const json = await cloudRes.json();
+        if (!json.success || !json.data) return false;
+        const d = json.data;
+        if (!Array.isArray(d.codes) || !Array.isArray(d.users) || !Array.isArray(d.sources)) return false;
+        __db = { codes: d.codes, users: d.users, deleted: Array.isArray(d.deleted) ? d.deleted : [], sources: d.sources, notice: d.notice || '' };
+        if (srcRes && srcRes.ok) { const sj = await srcRes.json(); if (sj.success && Array.isArray(sj.builtin)) __builtinSources = sj.builtin; }
+        const txtEl = document.getElementById('noticeTextInput');
+        if (txtEl) txtEl.value = __db.notice;
+        __cloudLoaded = true;
+        return true;
+      } catch (e) { return false; }
     }
 
     initDatabase();
@@ -1399,46 +1165,20 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     // Cloudflare KV Cloud Sync Helper (全局跨端同步器)
 
     async function syncToCloud() {
-
+      if (!__cloudLoaded) { console.warn('syncToCloud blocked: KV data not loaded'); return false; }
       try {
-
-        const codes = JSON.parse(localStorage.getItem('hercinia_auth_codes') || '[]');
-
-        const users = JSON.parse(localStorage.getItem('hercinia_account_auth') || '[]');
-
-        const deleted = JSON.parse(localStorage.getItem('hercinia_deleted_codes') || '[]');
-
-        const sources = JSON.parse(localStorage.getItem('hercinia_sources') || '[]');
-
-        const notice = localStorage.getItem('hercinia_notice') || '';
-
         const admToken = sessionStorage.getItem('hercinia_admin_token') || '';
-        await fetch('/api/sync', {
+        const res = await fetch('/api/sync', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': 'Bearer ' + admToken
-          },
-
-          body: JSON.stringify({
-
-            type: 'save_all',
-
-            data: { codes, users, deleted, sources, notice }
-
-          })
-
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + admToken },
+          body: JSON.stringify({ type: 'save_all', data: { codes: __db.codes, users: __db.users, deleted: __db.deleted, sources: __db.sources, notice: __db.notice } })
         });
-
-      } catch (err) {
-
-        console.warn('Cloud sync error:', err);
-
-      }
-
+        if (!res.ok) { showToast('⚠️ 写入 KV 失败，正在重新拉取真实数据'); }
+        await initDatabase();
+        refreshData();
+        return res.ok;
+      } catch (err) { console.warn('Cloud sync error:', err); return false; }
     }
-
-
 
     function showToast(msg) {
 
@@ -1454,7 +1194,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
 
 
-    function checkAdminSession() {
+    async function checkAdminSession() {
       let token = sessionStorage.getItem('hercinia_admin_token');
       if (token) { try { const pl = JSON.parse(atob(token.split('.')[0].replace(/-/g,'+').replace(/_/g,'/'))); if (!pl.exp || Date.now()/1000 > pl.exp) { sessionStorage.removeItem('hercinia_admin_token'); token = null; } } catch(e) { sessionStorage.removeItem('hercinia_admin_token'); token = null; } }
       sessionStorage.removeItem('hercinia_admin_logged');
@@ -1463,6 +1203,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
         document.getElementById('adminAuthGate').style.display = 'none';
         document.getElementById('adminMainPanel').style.display = 'block';
         document.getElementById('adminLogoutBtn').style.display = 'inline-flex';
+        await initDatabase();
         refreshData();
       } else {
         document.getElementById('adminAuthGate').style.display = 'block';
@@ -1639,11 +1380,11 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
     function refreshData() {
 
-      const codes = JSON.parse(localStorage.getItem('hercinia_auth_codes') || '[]');
+      const codes = JSON.parse(dbGet('hercinia_auth_codes') || '[]');
 
-      const accounts = JSON.parse(localStorage.getItem('hercinia_account_auth') || '[]');
+      const accounts = JSON.parse(dbGet('hercinia_account_auth') || '[]');
 
-      const sources = JSON.parse(localStorage.getItem('hercinia_sources') || '[]');
+      const sources = JSON.parse(dbGet('hercinia_sources') || '[]');
 
 
 
@@ -1659,7 +1400,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
       });
 
-      localStorage.setItem('hercinia_auth_codes', JSON.stringify(codes));
+      dbSet('hercinia_auth_codes', JSON.stringify(codes));
 
 
 
@@ -1667,7 +1408,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
       document.getElementById('admStatUserCount').textContent = accounts.length;
 
-      document.getElementById('admStatSourceCount').textContent = sources.length;
+      document.getElementById('admStatSourceCount').textContent = new Set([...__builtinSources, ...sources.map(s=>s.url)]).size;
 
 
 
@@ -1743,33 +1484,30 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
 
 
-      // Sources Table
-
+      // Sources Table: ALL sources actually fetched = built-in (update_pool.py
+      // SOURCES, via /api/admin/sources) + custom KV sources. Count card =
+      // unique total. Custom rows already in built-in are marked, not double-counted.
       const srcTbody = document.getElementById('sourceTableBody');
-
-      srcTbody.innerHTML = sources.map((s, i) => `
-
+      const builtinSet = new Set(__builtinSources);
+      const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+      const builtinRows = __builtinSources.map(u => `
         <tr>
-
-          <td style="font-family:var(--font-mono); font-size:0.8rem; word-break:break-all;">${s.url}</td>
-
-          <td>${s.type}</td>
-
-          <td><span style="color:var(--success); font-family:var(--font-mono); font-size:0.75rem;">● ${s.status || '在线 (探活正常)'}</span></td>
-
+          <td style="font-family:var(--font-mono); font-size:0.8rem; word-break:break-all;">${esc(u)}</td>
+          <td><span class="tag-pill">内置</span></td>
+          <td><span style="color:var(--success); font-family:var(--font-mono); font-size:0.75rem;">● 每次探活拉取</span></td>
+          <td><button class="btn-tonal" style="padding:3px 10px; font-size:0.75rem;" onclick="testSourceConnectivity('${encodeURIComponent(u)}')">🔍 测速</button></td>
+        </tr>`).join('');
+      const customRows = sources.map((s, i) => `
+        <tr>
+          <td style="font-family:var(--font-mono); font-size:0.8rem; word-break:break-all;">${esc(s.url)}</td>
+          <td><span class="tag-pill" style="border-color:var(--warning); color:var(--warning);">自定义${builtinSet.has(s.url) ? ' · 已含于内置' : ''}</span></td>
+          <td><span style="color:var(--success); font-family:var(--font-mono); font-size:0.75rem;">● ${esc(s.status || '每次探活拉取')}</span></td>
           <td>
-
             <button class="btn-tonal" style="padding:3px 10px; font-size:0.75rem;" onclick="testSourceConnectivity('${encodeURIComponent(s.url)}')">🔍 测速</button>
-
             <button class="btn-tonal" style="padding:3px 10px; font-size:0.75rem; color:var(--danger);" onclick="deleteSource(${i})">移除</button>
-
           </td>
-
-        </tr>
-
-      `).join('');
-
-
+        </tr>`).join('');
+      srcTbody.innerHTML = builtinRows + customRows;
 
       // Users / Accounts Table
 
@@ -1815,7 +1553,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
       // Notice Text
 
-      document.getElementById('noticeTextInput').value = localStorage.getItem('hercinia_notice') || '';
+      document.getElementById('noticeTextInput').value = dbGet('hercinia_notice') || '';
 
     }
 
@@ -1859,7 +1597,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
 
 
-      const codes = JSON.parse(localStorage.getItem('hercinia_auth_codes') || '[]');
+      const codes = JSON.parse(dbGet('hercinia_auth_codes') || '[]');
 
       
 
@@ -1905,7 +1643,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
 
 
-      localStorage.setItem('hercinia_auth_codes', JSON.stringify(codes));
+      dbSet('hercinia_auth_codes', JSON.stringify(codes));
 
       syncToCloud();
 
@@ -1921,7 +1659,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
     function openEditModal(idx) {
 
-      const codes = JSON.parse(localStorage.getItem('hercinia_auth_codes') || '[]');
+      const codes = JSON.parse(dbGet('hercinia_auth_codes') || '[]');
 
       const c = codes[idx];
 
@@ -1967,7 +1705,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
       const idx = document.getElementById('editIndexInput').value;
 
-      const codes = JSON.parse(localStorage.getItem('hercinia_auth_codes') || '[]');
+      const codes = JSON.parse(dbGet('hercinia_auth_codes') || '[]');
 
       if (!codes[idx]) return;
 
@@ -1993,7 +1731,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
 
 
-      localStorage.setItem('hercinia_auth_codes', JSON.stringify(codes));
+      dbSet('hercinia_auth_codes', JSON.stringify(codes));
 
       syncToCloud();
 
@@ -2011,11 +1749,11 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
       if (!confirm('确定将此授权码手动作废吗？作废后无法被任何人激活！')) return;
 
-      const codes = JSON.parse(localStorage.getItem('hercinia_auth_codes') || '[]');
+      const codes = JSON.parse(dbGet('hercinia_auth_codes') || '[]');
 
       codes[idx].status = 2; // 2=手动作废
 
-      localStorage.setItem('hercinia_auth_codes', JSON.stringify(codes));
+      dbSet('hercinia_auth_codes', JSON.stringify(codes));
 
       syncToCloud();
 
@@ -2031,19 +1769,19 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
       if (!confirm('确定彻底从数据库删除此授权码吗？')) return;
 
-      const codes = JSON.parse(localStorage.getItem('hercinia_auth_codes') || '[]');
+      const codes = JSON.parse(dbGet('hercinia_auth_codes') || '[]');
 
       const target = codes[idx];
 
       if (target) {
 
-        const deletedCodes = JSON.parse(localStorage.getItem('hercinia_deleted_codes') || '[]');
+        const deletedCodes = JSON.parse(dbGet('hercinia_deleted_codes') || '[]');
 
         if (!deletedCodes.includes(target.code.toLowerCase())) {
 
           deletedCodes.push(target.code.toLowerCase());
 
-          localStorage.setItem('hercinia_deleted_codes', JSON.stringify(deletedCodes));
+          dbSet('hercinia_deleted_codes', JSON.stringify(deletedCodes));
 
         }
 
@@ -2051,7 +1789,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
       codes.splice(idx, 1);
 
-      localStorage.setItem('hercinia_auth_codes', JSON.stringify(codes));
+      dbSet('hercinia_auth_codes', JSON.stringify(codes));
 
       syncToCloud();
 
@@ -2065,7 +1803,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
     function renewAccount(idx) {
 
-      const accounts = JSON.parse(localStorage.getItem('hercinia_account_auth') || '[]');
+      const accounts = JSON.parse(dbGet('hercinia_account_auth') || '[]');
 
       if (!accounts[idx]) return;
 
@@ -2087,7 +1825,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
       accounts[idx].auth_expire_time = formatDateTime(baseDate);
 
-      localStorage.setItem('hercinia_account_auth', JSON.stringify(accounts));
+      dbSet('hercinia_account_auth', JSON.stringify(accounts));
 
       syncToCloud();
 
@@ -2101,7 +1839,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
     function forceExpireAccount(idx) {
 
-      const accounts = JSON.parse(localStorage.getItem('hercinia_account_auth') || '[]');
+      const accounts = JSON.parse(dbGet('hercinia_account_auth') || '[]');
 
       if (!accounts[idx]) return;
 
@@ -2111,7 +1849,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
       accounts[idx].auth_expire_time = '2000-01-01 00:00:00';
 
-      localStorage.setItem('hercinia_account_auth', JSON.stringify(accounts));
+      dbSet('hercinia_account_auth', JSON.stringify(accounts));
 
       syncToCloud();
 
@@ -2157,11 +1895,11 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
       }
 
-      const sources = JSON.parse(localStorage.getItem('hercinia_sources') || '[]');
+      const sources = JSON.parse(dbGet('hercinia_sources') || '[]');
 
       sources.push({ url, type: '自定义聚合源', status: '在线 (200 OK)' });
 
-      localStorage.setItem('hercinia_sources', JSON.stringify(sources));
+      dbSet('hercinia_sources', JSON.stringify(sources));
 
       syncToCloud();
 
@@ -2177,11 +1915,11 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
     function deleteSource(idx) {
 
-      const sources = JSON.parse(localStorage.getItem('hercinia_sources') || '[]');
+      const sources = JSON.parse(dbGet('hercinia_sources') || '[]');
 
       sources.splice(idx, 1);
 
-      localStorage.setItem('hercinia_sources', JSON.stringify(sources));
+      dbSet('hercinia_sources', JSON.stringify(sources));
 
       syncToCloud();
 
@@ -2197,7 +1935,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
       const txt = document.getElementById('noticeTextInput').value.trim();
 
-      localStorage.setItem('hercinia_notice', txt);
+      dbSet('hercinia_notice', txt);
 
       try {
 
@@ -2277,7 +2015,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
           const d = await r.json();
 
-          document.getElementById('admStatAliveCount').textContent = d.total_alive_nodes || '696';
+          document.getElementById('admStatAliveCount').textContent = d.total_alive_nodes ?? '—';
 
         }
 

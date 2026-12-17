@@ -8,7 +8,7 @@
  * 3. 其余敏感管理操作（save_codes, save_users, save_all, save_sources, save_notice）强制执行 HMAC-SHA256 鉴权。
  */
 
-import { requireAdmin } from '../_lib.js';
+import { requireAdmin, verifyActionsOidc } from '../_lib.js';
 
 function withSecurityHeaders(headers = {}) {
   return {
@@ -102,6 +102,12 @@ export async function onRequest(context) {
   if (request.method === 'GET') {
     const notice = (await kv.get('hercinia_notice')) || '';
     if (!(await requireAdmin(env, request))) {
+      // GitHub Actions (OIDC-verified, this repo only) gets custom sources so
+      // admin-added KV sources are what the next fetch actually uses.
+      if (await verifyActionsOidc(request)) {
+        const sources = (await kv.get('hercinia_sources', { type: 'json' })) || [];
+        return new Response(JSON.stringify({ success: true, data: { sources, notice } }), { headers: withSecurityHeaders() });
+      }
       return new Response(JSON.stringify({ success: true, data: { notice } }), { headers: withSecurityHeaders() });
     }
     const codes = (await kv.get('hercinia_auth_codes', { type: 'json' })) || [];
