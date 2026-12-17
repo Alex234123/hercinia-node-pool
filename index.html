@@ -2520,19 +2520,28 @@ button{max-width:100%;white-space:normal}
 /* ===== 灵动动画层：原生现代技术，零依赖 ===== */
 @property --aurora-angle { syntax:'<angle>'; initial-value:0deg; inherits:false; }
 body::before{
-  content:'';position:fixed;inset:-25%;z-index:-1;pointer-events:none;
+  content:'';position:fixed;inset:-25%;z-index:0;pointer-events:none;opacity:1;
   background:
-    radial-gradient(38% 32% at 18% 22%, rgba(140,170,255,.34), transparent 70%),
-    radial-gradient(34% 30% at 82% 16%, rgba(244,183,213,.30), transparent 70%),
-    radial-gradient(40% 36% at 72% 84%, rgba(147,222,196,.28), transparent 70%),
-    conic-gradient(from var(--aurora-angle) at 50% 50%, rgba(160,190,255,.10), rgba(244,183,213,.10), rgba(147,222,196,.10), rgba(160,190,255,.10));
-  animation:aurora-flow 26s ease-in-out infinite alternate;
+    radial-gradient(42% 36% at 14% 18%, rgba(70,130,255,.88), transparent 68%),
+    radial-gradient(40% 34% at 86% 12%, rgba(255,90,180,.82), transparent 68%),
+    radial-gradient(44% 40% at 78% 88%, rgba(130,80,255,.75), transparent 70%),
+    radial-gradient(36% 32% at 18% 90%, rgba(30,210,180,.68), transparent 70%),
+    conic-gradient(from var(--aurora-angle,0deg) at 50% 50%, rgba(120,170,255,.28), rgba(255,150,205,.28), rgba(150,120,255,.28), rgba(120,170,255,.28));
+  will-change:transform;contain:strict;
+  animation:aurora-flow 22s ease-in-out infinite alternate;
 }
-[data-theme="dark"] body::before{opacity:.55}
-[data-theme="light"] body::before{opacity:.5}
+[data-theme="dark"] body::before{
+  background:
+    radial-gradient(42% 36% at 14% 18%, rgba(50,110,255,.40), transparent 68%),
+    radial-gradient(40% 34% at 86% 12%, rgba(220,60,150,.34), transparent 68%),
+    radial-gradient(44% 40% at 78% 88%, rgba(110,60,255,.38), transparent 70%),
+    radial-gradient(36% 32% at 18% 90%, rgba(0,190,160,.30), transparent 70%),
+    conic-gradient(from var(--aurora-angle,0deg) at 50% 50%, rgba(70,120,255,.24), rgba(220,80,170,.24), rgba(120,80,255,.24), rgba(70,120,255,.24));
+}
+body>*{position:relative;z-index:1}
 @keyframes aurora-flow{
-  from{--aurora-angle:0deg;transform:translate3d(-1.5%,-1%,0) scale(1)}
-  to{--aurora-angle:120deg;transform:translate3d(1.5%,1.2%,0) scale(1.06)}
+  from{transform:translate3d(-1.5%,-1%,0) scale(1)}
+  to{transform:translate3d(1.5%,1.2%,0) scale(1.06)}
 }
 /* View Transitions: 主题圆形揭示 */
 ::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
@@ -2578,6 +2587,29 @@ body::before{
 /* 展开标题淡入 */
 .country-nodes-head{animation:head-in .4s cubic-bezier(.32,.72,.24,1)}
 @keyframes head-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+
+/* 真玻璃：透过卡片看极光 + 可读性 */
+#authGateOverlay{backdrop-filter:blur(6px) saturate(1.4)!important;-webkit-backdrop-filter:blur(6px) saturate(1.4)!important}
+[data-theme="light"] #authGateOverlay{background:rgba(244,244,250,.32)!important}
+[data-theme="dark"] #authGateOverlay{background:rgba(5,5,12,.48)!important}
+.auth-gate-box,.card,.hero-card,.sub-card,.cc-card,.server-card,.stat-box,.country-overview,.modal-dialog{
+  background:var(--glass)!important;backdrop-filter:blur(16px) saturate(1.7);-webkit-backdrop-filter:blur(16px) saturate(1.7);
+  border:1px solid var(--hairline);box-shadow:var(--shadow-sm),inset 0 1px 0 var(--highlight)}
+[data-theme="light"] .auth-gate-box,[data-theme="light"] .card,[data-theme="light"] .hero-card,[data-theme="light"] .sub-card,[data-theme="light"] .cc-card{background:rgba(255,255,255,.62)!important}
+[data-theme="dark"] .auth-gate-box,[data-theme="dark"] .card,[data-theme="dark"] .hero-card,[data-theme="dark"] .sub-card,[data-theme="dark"] .cc-card{background:rgba(20,20,28,.68)!important}
+@media (max-width:820px){
+  .auth-gate-box,.card,.hero-card,.sub-card,.cc-card,.server-card,.stat-box,.country-overview{
+    backdrop-filter:blur(12px) saturate(1.6)!important;-webkit-backdrop-filter:blur(12px) saturate(1.6)!important}
+}
+/* 滑动性能优化 2026-12-17 */
+body{background-attachment:scroll!important}
+@media (max-width:820px){
+  .tab-nav{backdrop-filter:blur(10px) saturate(1.4)!important;-webkit-backdrop-filter:blur(10px) saturate(1.4)!important}
+  .app-bar{backdrop-filter:blur(12px) saturate(1.4)!important;-webkit-backdrop-filter:blur(12px) saturate(1.4)!important}
+  .modal-backdrop{backdrop-filter:blur(8px)!important;-webkit-backdrop-filter:blur(8px)!important}
+}
+main>section,main>.card{content-visibility:auto;contain-intrinsic-size:auto 600px}
 @media (prefers-reduced-motion: reduce){
   body::before,.cc-delay .cc-dot,.sk,.country-nodes-head{animation:none!important}
   .server-card,.hero-card,.sub-card{animation:none!important}
