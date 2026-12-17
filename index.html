@@ -2549,7 +2549,7 @@ body>*{position:relative;z-index:1}
 ::view-transition-new(root){z-index:2}
 /* 滚动驱动显现（支持时） */
 @supports (animation-timeline: view()) {
-  .server-card,.hero-card,.sub-card{
+  .hero-card,.sub-card{
     animation:card-reveal both cubic-bezier(.32,.72,.24,1);
     animation-timeline:view();
     animation-range:entry 0% entry 55%;
@@ -2597,7 +2597,7 @@ body>*{position:relative;z-index:1}
   background:var(--glass)!important;backdrop-filter:blur(16px) saturate(1.7);-webkit-backdrop-filter:blur(16px) saturate(1.7);
   border:1px solid var(--hairline);box-shadow:var(--shadow-sm),inset 0 1px 0 var(--highlight)}
 [data-theme="light"] .auth-gate-box,[data-theme="light"] .card,[data-theme="light"] .hero-card,[data-theme="light"] .sub-card,[data-theme="light"] .cc-card{background:rgba(255,255,255,.62)!important}
-[data-theme="dark"] .auth-gate-box,[data-theme="dark"] .card,[data-theme="dark"] .hero-card,[data-theme="dark"] .sub-card,[data-theme="dark"] .cc-card{background:rgba(20,20,28,.68)!important}
+[data-theme="dark"] .auth-gate-box,[data-theme="dark"] .card,[data-theme="dark"] .hero-card,[data-theme="dark"] .sub-card,[data-theme="dark"] .cc-card{background:rgba(20,20,28,.60)!important}
 @media (max-width:820px){
   .auth-gate-box,.card,.hero-card,.sub-card,.cc-card,.server-card,.stat-box,.country-overview{
     backdrop-filter:blur(12px) saturate(1.6)!important;-webkit-backdrop-filter:blur(12px) saturate(1.6)!important}
@@ -2610,6 +2610,10 @@ body{background-attachment:scroll!important}
   .modal-backdrop{backdrop-filter:blur(8px)!important;-webkit-backdrop-filter:blur(8px)!important}
 }
 main>section,main>.card{content-visibility:auto;contain-intrinsic-size:auto 600px}
+/* 滚动时暂停极光流动与呼吸点：停下即恢复，玻璃与极光可见性不变，避免 backdrop 逐帧重算 */
+html.is-scrolling body::before,html.is-scrolling .cc-delay .cc-dot{animation-play-state:paused!important}
+/* 嵌套玻璃去重：国家卡/统计盒在已模糊的大卡内，移动端不再二次 backdrop，透光与可读性不变 */
+@media (max-width:820px){.cc-card,.stat-box{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}}
 @media (prefers-reduced-motion: reduce){
   body::before,.cc-delay .cc-dot,.sk,.country-nodes-head{animation:none!important}
   .server-card,.hero-card,.sub-card{animation:none!important}
@@ -2619,6 +2623,13 @@ main>section,main>.card{content-visibility:auto;contain-intrinsic-size:auto 600p
 </style>
 <script id="anim-layer-js">
 (function(){
+  var scrollTimer=null;
+  document.addEventListener('scroll', function(){
+    var root=document.documentElement;
+    if(!root.classList.contains('is-scrolling')) root.classList.add('is-scrolling');
+    if(scrollTimer) clearTimeout(scrollTimer);
+    scrollTimer=setTimeout(function(){ root.classList.remove('is-scrolling'); },180);
+  }, { passive: true });
   document.addEventListener('pointermove', function(e){
     var card = e.target.closest && e.target.closest('.cc-card');
     if (!card) return;
