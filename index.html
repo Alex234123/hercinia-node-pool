@@ -902,16 +902,9 @@
         <input type="text" id="nodeSearchInput" class="server-search" placeholder="🔍 搜索国家/节点名/协议..." oninput="filterNodes()">
       </div>
 
-      <div class="treemap-card">
-        <div class="treemap-head">
-          <span class="treemap-hint">面积 = 节点数 · 颜色 = 平均延迟 · 点一块查看该国节点</span>
-          <span class="treemap-legend"><span class="lg-fast">快</span><span class="lg-bar"></span><span class="lg-slow">慢</span></span>
-        </div>
-        <div class="treemap" id="countryTreemap">
-          <div class="treemap-loading">正在从云端节点池拉取最新节点信息...</div>
-        </div>
+      <div class="country-overview" id="countryOverview">
+        <div class="co-loading">正在从云端节点池拉取最新节点信息...</div>
       </div>
-      <div class="country-stats" id="countryStats"></div>
       <div class="country-nodes-head" id="countryNodesHead" style="display:none"></div>
       <div class="servers-grid" id="serversGrid" style="margin-top: 14px;"></div>
     </section>
@@ -1656,10 +1649,10 @@
           const data = await yRes.json();
           parseNodesFromYaml((data.nodes || []).map(n => `- name: ${n.name}${/\[.*\|\d+ms\]/.test(n.name)?'':' ['+(n.type||'VLESS')+'|'+(n.delay||320)+'ms]'}`).join('\n'));
         } else {
-          document.getElementById('countryTreemap').innerHTML = '<div class="treemap-loading">登录后可查看节点统计</div>';
+          document.getElementById('countryOverview').innerHTML = '<div class="co-loading">登录后可查看节点统计</div>';
         }
       } catch (e) {
-        document.getElementById('countryTreemap').innerHTML = '<div class="treemap-loading">节点统计加载失败，请刷新重试</div>';
+        document.getElementById('countryOverview').innerHTML = '<div class="co-loading">节点统计加载失败，请刷新重试</div>';
       }
     }
 
@@ -1709,38 +1702,6 @@
       return `hsl(${Math.round(hue)}, ${dark ? 58 : 62}%, ${dark ? 40 : 44}%)`;
     }
 
-    // Squarified treemap layout: items [{value}], returns rects in same order.
-    function squarify(items, x, y, w, h) {
-      const total = items.reduce((a, b) => a + b.value, 0) || 1;
-      const scaled = items.map(it => ({ ...it, area: it.value / total * w * h }));
-      const rects = [];
-      let cx = x, cy = y, cw = w, ch = h, row = [];
-      const worst = (rowItems, side) => {
-        const sum = rowItems.reduce((a, b) => a + b.area, 0);
-        return Math.max(...rowItems.map(it => Math.max(side * side * it.area / (sum * sum), sum * sum / (side * side * it.area))));
-      };
-      const layoutRow = () => {
-        const sum = row.reduce((a, b) => a + b.area, 0);
-        if (cw <= ch) {
-          const rh = sum / cw; let rx = cx;
-          for (const it of row) { const rw = it.area / rh; rects.push({ ...it, x: rx, y: cy, w: rw, h: rh }); rx += rw; }
-          cy += rh; ch -= rh;
-        } else {
-          const rw = sum / ch; let ry = cy;
-          for (const it of row) { const rh = it.area / rw; rects.push({ ...it, x: cx, y: ry, w: rw, h: rh }); ry += rh; }
-          cx += rw; cw -= rw;
-        }
-        row = [];
-      };
-      for (const it of scaled) {
-        const side = Math.min(cw, ch);
-        if (row.length && worst([...row, it], side) > worst(row, side)) layoutRow();
-        row.push(it);
-      }
-      if (row.length) layoutRow();
-      return rects;
-    }
-
     function parseNodesFromYaml(yamlText) {
       const lines = yamlText.split('\n');
       const parsed = [];
@@ -1767,8 +1728,7 @@
       allNodes = parsed;
       document.getElementById('nodeCountBadge').textContent = `${allNodes.length} NODES`;
       buildCountryGroups();
-      renderTreemap();
-      renderCountryStats();
+      renderCountryOverview();
       if (selectedCountry) showCountryNodes(selectedCountry);
     }
 
@@ -1789,47 +1749,53 @@
       }).sort((a, b) => b.count - a.count);
     }
 
-    function renderTreemap() {
-      const box = document.getElementById('countryTreemap');
-      if (!box) return;
-      if (!countryGroups.length) {
-        box.innerHTML = '<div class="treemap-loading">暂无节点数据</div>';
-        return;
-      }
-      const W = box.clientWidth || 600, H = box.clientHeight || 420;
-      const rects = squarify(countryGroups.map(g => ({ ...g, value: g.count })), 0, 0, W, H);
-      box.innerHTML = rects.map(r => {
-        const big = r.w >= 130 && r.h >= 84, mid = r.w >= 84 && r.h >= 66, small = r.w >= 60 && r.h >= 34;
-        const nameSize = big ? 21 : mid ? 16 : (r.name.length >= 3 && r.w < 72 ? 10.5 : 12);
-        const label = small
-          ? `<div class="tm-name" style="font-size:${nameSize}px">${r.flag} ${r.name}</div>` +
-            (mid ? `<div class="tm-meta" style="font-size:${big ? 14 : 12}px">${r.count} 个节点${big ? ' · ' + Math.round(r.count / allNodes.length * 100) + '%' : ''}</div>
-                   <div class="tm-meta" style="font-size:${big ? 14 : 12}px">平均 ${r.avg} ms</div>` : '')
-          : `<div class="tm-name" style="font-size:12px">${r.flag}</div>`;
-        return `<button type="button" class="tm-block${selectedCountry === r.code ? ' selected' : ''}" data-country="${r.code}"
-          title="${r.flag} ${r.name} · ${r.count} 个节点 · 平均 ${r.avg} ms · 最低 ${r.min} ms"
-          style="left:${r.x}px;top:${r.y}px;--tm-w:${r.w}px;--tm-h:${r.h}px;background:${delayColor(r.avg)}"
-          onclick="selectCountry('${r.code}')">${label}</button>`;
-      }).join('');
+    const COUNTRY_COLORS = { US:'#6a9cf5', OTHER:'#a3b1c4', JP:'#f0a6bc', GB:'#7cc7d9',
+      NL:'#f5c97b', DE:'#b49ae0', IT:'#7fc8a9', HK:'#f09a7a', TW:'#95c26b' };
+    function countryColor(g, i) {
+      return COUNTRY_COLORS[g.code] || ['#6a9cf5','#f0a6bc','#7fc8a9','#f5c97b','#b49ae0'][i % 5];
+    }
+    function delayDot(delay) {
+      return delay <= 250 ? '#34c759' : delay <= 450 ? '#f5a623' : '#f04d4d';
     }
 
-    function renderCountryStats() {
-      const el = document.getElementById('countryStats');
-      if (!el) return;
-      if (!countryGroups.length) { el.innerHTML = ''; return; }
-      el.innerHTML = `<table><thead><tr><th>国家</th><th>节点数</th><th>占比</th><th>平均延迟</th><th>最低延迟</th></tr></thead><tbody>` +
-        countryGroups.map(g => `<tr data-country="${g.code}" class="${selectedCountry === g.code ? 'selected' : ''}" onclick="selectCountry('${g.code}')">
-          <td><span class="cs-dot" style="background:${delayColor(g.avg)}"></span>${g.flag} ${g.name}</td>
-          <td>${g.count}</td><td>${(g.count / allNodes.length * 100).toFixed(1)}%</td>
-          <td>${g.avg} ms</td><td>${g.min} ms</td></tr>`).join('') +
-        `</tbody></table>`;
+    function renderCountryOverview() {
+      const box = document.getElementById('countryOverview');
+      if (!box) return;
+      if (!countryGroups.length) {
+        box.innerHTML = '<div class="co-loading">暂无节点数据</div>';
+        return;
+      }
+      const total = allNodes.length || 1;
+      const maxCount = Math.max(...countryGroups.map(g => g.count));
+      const bar = countryGroups.map((g, i) =>
+        `<button type="button" class="co-seg${selectedCountry === g.code ? ' selected' : ''}" data-country="${g.code}"
+          style="flex-grow:${g.count};background:${countryColor(g, i)}"
+          title="${g.flag} ${g.name} · ${g.count} 个节点 · ${(g.count / total * 100).toFixed(1)}%"
+          aria-label="${g.name} ${g.count} 个节点" onclick="selectCountry('${g.code}')"></button>`).join('');
+      const legend = countryGroups.map((g, i) =>
+        `<span class="co-legend-item"><span class="co-legend-dot" style="background:${countryColor(g, i)}"></span>${g.flag} ${g.name} ${(g.count / total * 100).toFixed(1)}%</span>`).join('');
+      const cards = countryGroups.map((g, i) => `
+        <button type="button" class="cc-card${selectedCountry === g.code ? ' selected' : ''}" data-country="${g.code}"
+          aria-pressed="${selectedCountry === g.code}" onclick="selectCountry('${g.code}')">
+          <span class="cc-top"><span class="cc-name">${g.flag} ${g.name}</span><span class="cc-share">${(g.count / total * 100).toFixed(1)}%</span></span>
+          <span class="cc-count">${g.count}<span class="cc-unit"> 个节点</span></span>
+          <span class="cc-bar"><span class="cc-bar-fill" style="width:${Math.max(4, g.count / maxCount * 100).toFixed(1)}%;background:${countryColor(g, i)}"></span></span>
+          <span class="cc-delay"><span class="cc-dot" style="background:${delayDot(g.avg)}"></span>平均 ${g.avg}ms<span class="cc-min"> · 最低 ${g.min}ms</span></span>
+        </button>`).join('');
+      box.innerHTML = `
+        <div class="co-head">
+          <span class="co-hint">节点分布 · 共 ${total} 个<span class="co-hint-action"> · 点卡片查看该国节点</span></span>
+          <span class="co-legend"><span class="cc-dot" style="background:#34c759"></span>快<span class="cc-dot" style="background:#f5a623"></span>中<span class="cc-dot" style="background:#f04d4d"></span>慢</span>
+        </div>
+        <div class="co-bar" role="group" aria-label="各国节点占比">${bar}</div>
+        <div class="co-legend-row">${legend}</div>
+        <div class="cc-grid">${cards}</div>`;
     }
 
     function selectCountry(code) {
       selectedCountry = (selectedCountry === code) ? null : code;
       document.getElementById('nodeSearchInput').value = '';
-      renderTreemap();
-      renderCountryStats();
+      renderCountryOverview();
       if (selectedCountry) showCountryNodes(selectedCountry);
       else {
         document.getElementById('countryNodesHead').style.display = 'none';
@@ -1893,12 +1859,6 @@
       head.innerHTML = `🔍 搜索结果<span class="cnh-sub">${filtered.length} 个节点</span>`;
       renderNodes(filtered.slice(0, 120));
     }
-
-    let tmResizeTimer = null;
-    window.addEventListener('resize', () => {
-      clearTimeout(tmResizeTimer);
-      tmResizeTimer = setTimeout(() => { if (countryGroups.length) renderTreemap(); }, 160);
-    });
 
     // Startup
     checkAuthGate();
@@ -2343,56 +2303,67 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background:var(--ambie
 @media (max-width:640px){.sub-input{width:100%!important;flex:none!important}}
 
 
-/* ===== Country treemap ===== */
-.treemap-card{margin-top:14px;padding:16px;border-radius:26px;background:var(--glass);border:1px solid var(--hairline);
+/* ===== Country overview: proportion bar + cards (Scheme A) ===== */
+.country-overview{margin-top:14px;padding:18px;border-radius:26px;background:var(--glass);border:1px solid var(--hairline);
   box-shadow:var(--shadow-sm),inset 0 1px 0 var(--highlight);backdrop-filter:blur(20px) saturate(1.7);-webkit-backdrop-filter:blur(20px) saturate(1.7)}
-.treemap-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
-.treemap-hint{font-size:12.5px;color:var(--text-muted);font-weight:600}
-.treemap-legend{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--text-muted);font-weight:650}
-.lg-bar{width:96px;height:8px;border-radius:999px;background:linear-gradient(90deg,hsl(145,65%,45%),hsl(95,65%,45%),hsl(50,90%,50%),hsl(25,90%,52%),hsl(0,75%,52%))}
-.treemap{position:relative;width:100%;height:420px;border-radius:18px;overflow:hidden}
-.treemap-loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--text-muted);font-size:14px}
-.tm-block{position:absolute;box-sizing:border-box;width:var(--tm-w)!important;height:var(--tm-h)!important;min-width:0;min-height:0;border:2px solid transparent;background-clip:padding-box;border-radius:12px;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;
-  padding:9px 10px;color:#fff;cursor:pointer;overflow:hidden;text-align:left;font-family:inherit;
-  transition:filter .18s var(--ease),transform .18s var(--ease)}
-.tm-block:hover{filter:brightness(1.08)}
-.tm-block.selected{border-color:#fff;box-shadow:inset 0 0 0 2px rgba(0,0,0,.25),0 6px 18px rgba(0,0,0,.25);z-index:2}
-.tm-name{font-weight:800;line-height:1.15;text-shadow:0 1px 3px rgba(0,0,0,.35);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tm-meta{margin-top:3px;font-weight:650;opacity:.95;text-shadow:0 1px 3px rgba(0,0,0,.35);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.country-stats{margin-top:14px;border-radius:22px;overflow:hidden;background:var(--glass);border:1px solid var(--hairline);
-  box-shadow:var(--shadow-sm),inset 0 1px 0 var(--highlight);backdrop-filter:blur(20px) saturate(1.7);-webkit-backdrop-filter:blur(20px) saturate(1.7)}
-.country-stats table{width:100%;border-collapse:collapse;font-size:13.5px;color:var(--text)}
-.country-stats th{text-align:right;padding:12px 14px;color:var(--text-muted);font-weight:650;white-space:nowrap;border-bottom:1px solid var(--hairline)}
-.country-stats th:first-child{text-align:left}
-.country-stats td{text-align:right;padding:11px 14px;border-bottom:1px solid var(--hairline);white-space:nowrap;font-variant-numeric:tabular-nums}
-.country-stats td:first-child{text-align:left;font-weight:700}
-.country-stats tr:last-child td{border-bottom:none}
-.country-stats tbody tr{cursor:pointer;transition:background .15s var(--ease)}
-.country-stats tbody tr:hover{background:var(--fill)}
-.country-stats tbody tr.selected{background:var(--fill)}
-.cs-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;vertical-align:1px}
+.co-loading{display:flex;align-items:center;justify-content:center;min-height:120px;color:var(--text-muted);font-size:14px}
+.co-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:nowrap;margin-bottom:14px}
+.co-hint{font-size:12.5px;color:var(--text-muted);font-weight:600;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.co-legend{display:inline-flex;align-items:center;gap:5px;flex:none;font-size:11.5px;color:var(--text-muted);font-weight:650}
+.co-legend .cc-dot{margin-left:7px}
+.co-legend .cc-dot:first-child{margin-left:0}
+.co-bar{display:flex;gap:3px;height:16px;border-radius:999px;overflow:hidden}
+.co-seg{flex-basis:0;min-width:5px;height:100%;border:none;padding:0;cursor:pointer;border-radius:4px;
+  transition:filter .18s var(--ease),opacity .18s var(--ease)}
+.co-seg:first-child{border-radius:999px 4px 4px 999px}
+.co-seg:last-child{border-radius:4px 999px 999px 4px}
+.co-seg:only-child{border-radius:999px}
+.co-seg:hover{filter:brightness(1.12)}
+.co-seg.selected{box-shadow:inset 0 0 0 2px rgba(255,255,255,.9),inset 0 0 0 3.5px rgba(0,0,0,.28)}
+.co-legend-row{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:12px}
+.co-legend-item{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-muted);font-weight:600;font-variant-numeric:tabular-nums}
+.co-legend-dot{width:9px;height:9px;border-radius:3px;flex:none}
+.cc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}
+.cc-card{display:flex;flex-direction:column;align-items:stretch;gap:7px;text-align:left;cursor:pointer;min-width:0;width:100%;box-sizing:border-box;
+  padding:15px 16px;border-radius:20px;font-family:inherit;color:var(--text);
+  background:var(--glass-soft,var(--glass));border:1px solid var(--hairline);
+  box-shadow:var(--shadow-sm),inset 0 1px 0 var(--highlight);
+  transition:transform .18s var(--ease),box-shadow .18s var(--ease),border-color .18s var(--ease)}
+.cc-card:hover{transform:translateY(-2px)}
+.cc-card.selected{border-color:var(--primary);box-shadow:0 0 0 1.5px var(--primary),var(--shadow-sm)}
+.cc-top{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0}
+.cc-name{font-size:15px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cc-share{flex:none;font-size:11.5px;font-weight:700;color:var(--text-muted);background:var(--fill);
+  padding:3px 8px;border-radius:999px;font-variant-numeric:tabular-nums}
+.cc-count{font-size:27px;font-weight:800;line-height:1.05;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.cc-unit{font-size:12.5px;font-weight:650;color:var(--text-muted)}
+.cc-bar{display:block;height:6px;border-radius:999px;background:var(--fill);overflow:hidden}
+.cc-bar-fill{display:block;height:100%;border-radius:999px}
+.cc-delay{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:650;color:var(--text-muted);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.cc-dot{display:inline-block;width:8px;height:8px;border-radius:50%;flex:none}
+.cc-min{font-weight:600}
+@media (min-width:641px){.cc-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (min-width:1025px){.cc-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (max-width:640px){.country-overview{padding:14px;border-radius:22px}
+  .cc-grid{gap:10px}.cc-card{padding:13px 14px;border-radius:18px}
+  .cc-count{font-size:23px}.cc-name{font-size:14px}
+  .cc-delay{font-size:11.5px;flex-wrap:wrap;row-gap:2px}
+  .cc-min{flex-basis:100%;margin-left:14px}
+  .co-hint-action{display:none}}
 .country-nodes-head{margin-top:20px;font-size:16px;font-weight:800;color:var(--text)}
 .country-nodes-head .cnh-sub{font-size:12.5px;color:var(--text-muted);font-weight:600;margin-left:8px}
-@media (max-width:640px){.treemap{height:340px}.treemap-card{padding:12px;border-radius:22px}
-  .country-stats th,.country-stats td{padding:10px 9px;font-size:12.5px}.lg-bar{width:64px}}
-@media (min-width:1025px){.treemap{height:400px}}
 
 /* ===== Unified container width (mobile fix) ===== */
 html,body{overflow-x:clip;max-width:100%}
 .app-bar,.notice-bar,.app-footer{width:100%;box-sizing:border-box}
 .dashboard-container{box-sizing:border-box}
 .dashboard-container>*{width:100%;max-width:100%;min-width:0;box-sizing:border-box;margin-left:0;margin-right:0}
-.hero-card,.sub-card,.treemap-card,.country-stats,.servers-grid,.section-header{margin-left:0!important;margin-right:0!important;width:100%;max-width:100%;min-width:0;box-sizing:border-box}
-.country-stats{overflow-x:auto;-webkit-overflow-scrolling:touch}
-.country-stats table{min-width:0}
+.hero-card,.sub-card,.country-overview,.servers-grid,.section-header{margin-left:0!important;margin-right:0!important;width:100%;max-width:100%;min-width:0;box-sizing:border-box}
 .servers-grid>*{min-width:0}
 .server-card{min-width:0;overflow:hidden}
 @media (max-width:640px){
   .dashboard-container{padding-left:14px!important;padding-right:14px!important}
   .app-bar,.notice-bar{padding-left:14px!important;padding-right:14px!important}
-  .country-stats th,.country-stats td{padding:10px 7px;font-size:12px}
-  .country-stats th:first-child,.country-stats td:first-child{padding-left:12px}
-  .country-stats th:last-child,.country-stats td:last-child{padding-right:12px}
 }
 </style>
 
@@ -2419,20 +2390,20 @@ button{max-width:100%;white-space:normal}
 /* 移动端表格转堆叠卡片：每行一张卡，标签:值，按钮全宽，无横向滚动 */
 @media (max-width:900px){
   .data-table-container,#poolUsersPanel{overflow-x:visible!important}
-  .data-table,#poolUsersPanel table,#countryStats table{min-width:0!important;width:100%!important;display:block}
-  .data-table thead,#poolUsersPanel table thead,#countryStats table thead{display:none!important}
-  .data-table tbody,#poolUsersPanel table tbody,#countryStats table tbody{display:block}
-  .data-table tr,#poolUsersPanel table tr,#countryStats table tr{
+  .data-table,#poolUsersPanel table{min-width:0!important;width:100%!important;display:block}
+  .data-table thead,#poolUsersPanel table thead{display:none!important}
+  .data-table tbody,#poolUsersPanel table tbody{display:block}
+  .data-table tr,#poolUsersPanel table tr{
     display:block;margin:0 0 12px;padding:6px 14px;border-radius:18px;
     background:var(--glass-soft,var(--glass));border:1px solid var(--hairline);
     box-shadow:var(--shadow-sm)}
-  .data-table tr:last-child,#poolUsersPanel table tr:last-child,#countryStats table tr:last-child{margin-bottom:2px}
-  .data-table td,#poolUsersPanel table td,#countryStats table td{
+  .data-table tr:last-child,#poolUsersPanel table tr:last-child{margin-bottom:2px}
+  .data-table td,#poolUsersPanel table td{
     display:flex;align-items:center;justify-content:space-between;gap:14px;
     padding:9px 0!important;border-bottom:1px solid var(--hairline)!important;
     text-align:right;word-break:normal;overflow-wrap:anywhere;min-width:0}
-  .data-table td:last-child,#poolUsersPanel table td:last-child,#countryStats table td:last-child{border-bottom:none!important}
-  .data-table td::before,#poolUsersPanel table td::before,#countryStats table td::before{
+  .data-table td:last-child,#poolUsersPanel table td:last-child{border-bottom:none!important}
+  .data-table td::before,#poolUsersPanel table td::before{
     content:attr(data-label);flex:0 0 36%;max-width:36%;text-align:left;
     color:var(--text-muted);font-size:12px;font-weight:650;line-height:1.35;word-break:normal}
   .data-table td:empty,#poolUsersPanel table td:empty{display:none}
@@ -2443,17 +2414,15 @@ button{max-width:100%;white-space:normal}
   .data-table td:has(button),#poolUsersPanel table td:has(button){
     flex-direction:column;align-items:stretch;text-align:left}
   .data-table td:has(button)::before,#poolUsersPanel table td:has(button)::before{max-width:none;margin-bottom:2px}
-  .data-table tr:has(th),#poolUsersPanel table tr:has(th),#countryStats table tr:has(th){display:none!important}
-  .data-table button,#poolUsersPanel button,#countryStats button{white-space:normal!important;overflow-wrap:anywhere;height:auto!important;text-align:center}
-  #countryStats tr{cursor:pointer}
-  #countryStats tr.selected{outline:2px solid var(--primary);outline-offset:-2px}
+  .data-table tr:has(th),#poolUsersPanel table tr:has(th){display:none!important}
+  .data-table button,#poolUsersPanel button{white-space:normal!important;overflow-wrap:anywhere;height:auto!important;text-align:center}
 }
 </style>
 <script id="mobile-card-tables-js">
 (function(){
   function label(root){
     (root.querySelectorAll?root:document).querySelectorAll(
-      '.data-table,#poolUsersPanel table,#countryStats table').forEach(function(t){
+      '.data-table,#poolUsersPanel table').forEach(function(t){
       var heads=[].map.call(t.querySelectorAll('thead th'),function(th){return th.textContent.trim();});
       if(!heads.length){var fr=t.querySelector('tr');if(fr)heads=[].map.call(fr.querySelectorAll('th'),function(th){return th.textContent.trim();});}
       t.querySelectorAll('tbody tr, tr').forEach(function(tr){
@@ -2469,9 +2438,8 @@ button{max-width:100%;white-space:normal}
     .observe(document.body,{childList:true,subtree:true});
 })();
 </script>
-<style id="overlap-guard-20261216">.card,.hero-card,.sub-card,.treemap-card,.country-stats,#poolUsersPanel,.tab-nav,.stat-box{position:relative;isolation:isolate}main>*{position:relative}.app-bar{position:sticky;top:0;z-index:80}</style><style id="quality-fix-20261216">
+<style id="overlap-guard-20261216">.card,.hero-card,.sub-card,.country-overview,#poolUsersPanel,.tab-nav,.stat-box{position:relative;isolation:isolate}main>*{position:relative}.app-bar{position:sticky;top:0;z-index:80}</style><style id="quality-fix-20261216">
 @media(max-width:640px){.stat-value,.hero-stat-value{font-size:14px!important;white-space:normal!important;word-break:break-all}}
-.tm-block .tm-name{white-space:nowrap;overflow:hidden}
 @media(max-width:640px){
  .brand-title{font-size:13px!important;white-space:nowrap}
  #heroTierTitle{font-size:26px!important;white-space:nowrap}
