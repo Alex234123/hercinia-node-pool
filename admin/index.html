@@ -2499,4 +2499,44 @@ html.is-scrolling body::before{animation-play-state:paused!important}
   }, { passive: true });
 })();
 </script>
+
+<style id="wide-layout-20261221">
+/* ===== Wide-screen layout 2026-12-21: tablet/desktop use the horizontal space; phone (<=640px) unchanged ===== */
+@media (min-width:641px) and (max-width:1024px){
+  .dashboard-container,.admin-container{max-width:1024px!important;padding-left:24px!important;padding-right:24px!important}
+  .hero-meta-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+  .clients-matrix{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+  .servers-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .cc-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+  .admin-stat-row{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+}
+@media (min-width:1025px){
+  .dashboard-container,.admin-container{max-width:min(1680px,96vw)!important;padding-left:32px!important;padding-right:32px!important}
+  .app-bar,.notice-bar{padding-left:max(32px,calc((100vw - min(1680px,96vw))/2 + 32px))!important;padding-right:max(32px,calc((100vw - min(1680px,96vw))/2 + 32px))!important}
+  #poolUsersPanel{max-width:min(1616px,calc(96vw - 64px))!important}
+  .hero-meta-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+  .clients-matrix{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+  .servers-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+  .cc-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+}
+@media (min-width:1440px){
+  .servers-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+  .cc-grid{grid-template-columns:repeat(5,minmax(0,1fr))!important}
+  .clients-matrix{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+}
+@media (min-width:1280px){
+  .dashboard-container{display:grid!important;grid-template-columns:minmax(0,7fr) minmax(0,5fr);align-items:stretch}
+  .dashboard-container>*{min-width:0}
+  .dashboard-container>section:nth-of-type(3){grid-column:1/-1}
+  .hero-card,.sub-card{height:100%}
+  .hero-meta-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .clients-matrix{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+@media (min-width:641px){
+  #statUpdatedAt{font-size:.82rem!important;white-space:normal;word-break:break-word}
+}
+@media (min-width:1800px){
+  .cc-grid{grid-template-columns:repeat(6,minmax(0,1fr))!important}
+}
+</style>
 </body></html>
